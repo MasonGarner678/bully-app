@@ -1,0 +1,49 @@
+import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { theme } from '@/lib/theme';
+
+const { colors, spacing, borderRadius, typography } = theme;
+
+interface SecondaryButtonProps {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  style?: ViewStyle;
+}
+
+export function SecondaryButton({ title, onPress, disabled, style }: SecondaryButtonProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.button,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
+      accessibilityRole="button"
+    >
+      <Text style={styles.label}>{title}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    backgroundColor: 'transparent',
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: 0.88 },
+  disabled: { opacity: 0.5 },
+  label: {
+    color: colors.text,
+    ...typography.bodyStrong,
+    letterSpacing: 0.2,
+  },
+});

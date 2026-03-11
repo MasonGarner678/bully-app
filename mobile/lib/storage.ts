@@ -1,0 +1,49 @@
+/**
+ * Local persistence for onboarding and preferences.
+ * All app storage keys MUST be defined in STORAGE_KEYS below and used via the get/set helpers.
+ * Uses AsyncStorage; keys are namespaced with KEY_PREFIX to avoid collisions.
+ */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { ModeId } from '@/data/modes';
+
+const KEY_PREFIX = '@bully/';
+
+/** Single source of truth for AsyncStorage keys. Add new keys here only. */
+export const STORAGE_KEYS = {
+  onboardingDone: `${KEY_PREFIX}onboardingDone`,
+  selectedModeId: `${KEY_PREFIX}selectedModeId`,
+  bullyIntensity: `${KEY_PREFIX}bullyIntensity`,
+  /** Tasks key prefix; append date (YYYY-MM-DD) for per-day tasks. */
+  tasksPrefix: `${KEY_PREFIX}tasks_`,
+} as const;
+
+export type BullyIntensity = 'light' | 'medium' | 'ruthless';
+
+export async function getOnboardingDone(): Promise<boolean> {
+  const value = await AsyncStorage.getItem(STORAGE_KEYS.onboardingDone);
+  return value === 'true';
+}
+
+export async function setOnboardingDone(done: boolean): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.onboardingDone, done ? 'true' : 'false');
+}
+
+export async function getSelectedModeId(): Promise<ModeId | null> {
+  const value = await AsyncStorage.getItem(STORAGE_KEYS.selectedModeId);
+  return value as ModeId | null;
+}
+
+export async function setSelectedModeId(modeId: ModeId): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.selectedModeId, modeId);
+}
+
+export async function getBullyIntensity(): Promise<BullyIntensity | null> {
+  const value = await AsyncStorage.getItem(STORAGE_KEYS.bullyIntensity);
+  if (value !== 'light' && value !== 'medium' && value !== 'ruthless') return null;
+  return value;
+}
+
+export async function setBullyIntensity(intensity: BullyIntensity): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.bullyIntensity, intensity);
+}

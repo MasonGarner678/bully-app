@@ -1,0 +1,40 @@
+import { DarkTheme, ThemeProvider } from '@react-navigation/native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import 'react-native-reanimated';
+
+// Keep native splash visible until the gate has decided where to navigate (avoids flicker).
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const BullyDarkTheme = {
+  ...DarkTheme,
+  dark: true,
+  colors: {
+    ...DarkTheme.colors,
+    primary: '#e11d48',
+    background: '#0a0a0b',
+    card: '#141416',
+    text: '#fafafa',
+    border: '#27272a',
+  },
+};
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider value={BullyDarkTheme}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: '#0a0a0b' },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="onboarding" options={{ presentation: 'card' }} />
+        <Stack.Screen name="modes" options={{ presentation: 'card' }} />
+      </Stack>
+      <StatusBar style="light" />
+    </ThemeProvider>
+  );
+}
