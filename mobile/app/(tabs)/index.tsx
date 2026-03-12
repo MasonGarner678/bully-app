@@ -1,20 +1,43 @@
-import React from 'react';
-import { ScrollView, View, Text, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  ScrollView,
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  Pressable,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { PrimaryButton, SecondaryButton } from '@/components/buttons';
-import { StatCard, TaskCard, BullyMessageCard, TodayProgressCard } from '@/components/cards';
+import { TaskCard, BullyMessageCard } from '@/components/cards';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { WeeklyPlanner } from '@/components/ui/WeeklyPlanner';
+import { ProgressRing } from '@/components/ui/ProgressRing';
+import { GymDashboardSection } from '@/components/mode/GymDashboardSection';
+import { FinanceDashboardSection } from '@/components/mode/FinanceDashboardSection';
+import { StudentDashboardSection } from '@/components/mode/StudentDashboardSection';
 import { theme } from '@/lib/theme';
 import { getModeById } from '@/data/modes';
-import { MOCK_STREAK } from '@/data/mock';
 import { getTodayLabel } from '@/lib/utils';
 import { getBullyMessageForDay } from '@/lib/bullyEngine';
 import { useStoredPreferences } from '@/hooks/useStoredPreferences';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
+import { useStreak } from '@/hooks/useStreak';
 
 const { colors, spacing, typography, borderRadius, cardShadow } = theme;
+
+const SLOGANS = [
+  'No excuses.',
+  'Do the work.',
+  'Earn it.',
+  'Results only.',
+  'Still behind.',
+];
 
 const MODE_ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name']> = {
   fitness: 'fitness-center',
@@ -24,177 +47,301 @@ const MODE_ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['
   psychology: 'psychology',
 };
 
+function getModeAccent(mode: ReturnType<typeof getModeById>): string {
+  return mode?.primaryColor ?? mode?.color ?? colors.accent;
+}
+
 export default function HomeScreen() {
   const router = useRouter();
-  const scrollRef = React.useRef<ScrollView>(null);
-  const tasksSectionY = React.useRef(0);
+  const scrollRef = useRef<ScrollView>(null);
+  const tasksSectionY = useRef(0);
+  const [sloganIndex, setSloganIndex] = useState(0);
+  const [addTaskVisible, setAddTaskVisible] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+
   const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
-  const { tasks, summary, toggleTask, isLoading: tasksLoading } = useTodayTasks();
-  const mode = getModeById(selectedModeId);
+  const mode = getModeById(selectedModeId ?? undefined);
+  const accent = getModeAccent(mode);
+
+  const { tasks, summary, toggleTask, addTask, isLoading: tasksLoading } = useTodayTasks(
+    selectedModeId ?? null
+  );
+  const { streak, updateFromCompletion } = useStreak();
+
   const rate = summary.completionRate;
+
+  // Rotating slogan
+  useEffect(() => {
+    const id = setInterval(() => {
+      setSloganIndex((i) => (i + 1) % SLOGANS.length);
+    }, 3000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Update streak when today's completion changes (once per day in storage)
+  const prevSummary = useRef({ completed: 0, total: 0 });
+  useEffect(() => {
+    if (summary.total !== prevSummary.current.total || summary.completed !== prevSummary.current.completed) {
+      prevSummary.current = { completed: summary.completed, total: summary.total };
+      updateFromCompletion(rate, summary.total);
+    }
+  }, [summary.completed, summary.total, rate, updateFromCompletion]);
 
   const bullyOutput = React.useMemo(
     () =>
       getBullyMessageForDay({
-        modeId: selectedModeId,
-        intensity: bullyIntensity,
-        currentStreak: MOCK_STREAK.current,
+        modeId: selectedModeId ?? 'gym',
+        intensity: bullyIntensity ?? 'medium',
+        currentStreak: streak.current,
         completedToday: summary.completed,
         totalToday: summary.total,
       }),
-    [
-      selectedModeId,
-      bullyIntensity,
-      summary.completed,
-      summary.total,
-      MOCK_STREAK.current,
-    ]
+    [selectedModeId, bullyIntensity, streak.current, summary.completed, summary.total]
   );
+
+  const handleAddTask = useCallback(async () => {
+    const title = newTaskTitle.trim();
+    if (title) {
+      await addTask(title);
+      setNewTaskTitle('');
+      setAddTaskVisible(false);
+    }
+  }, [newTaskTitle, addTask]);
 
   if (isLoading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.accent} />
+          <ActivityIndicator size="large" color={accent} />
           <Text style={styles.loadingText}>Loading…</Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  const heroHeight = 180;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.keyboard}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={0}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.greeting}>Hey.</Text>
-          <Text style={styles.tagline}>No excuses today.</Text>
-          <Text style={styles.date}>{getTodayLabel()}</Text>
-        </View>
-
-        {/* Focus mode */}
-        {mode && (
-          <Pressable
-            style={({ pressed }) => [
-              styles.modeCard,
-              { borderColor: mode.color },
-              pressed && styles.pressed,
-            ]}
-            onPress={() => router.push('/modes')}
-          >
-            <View style={[styles.modeIconWrap, { backgroundColor: mode.color + '22' }]}>
-              <MaterialIcons
-                name={MODE_ICON_MAP[mode.icon] ?? 'circle'}
-                size={24}
-                color={mode.color}
-              />
-            </View>
-            <View style={styles.modeText}>
-              <Text style={styles.modeLabel}>FOCUS MODE</Text>
-              <Text style={[styles.modeTitle, { color: mode.color }]}>{mode.title}</Text>
-              <Text style={styles.modeDesc}>{mode.shortDescription}</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
-          </Pressable>
-        )}
-
-        {/* Stats row */}
-        <View style={styles.statsRow}>
-          <StatCard
-            label="STREAK"
-            value={MOCK_STREAK.current}
-            subtitle={`Longest: ${MOCK_STREAK.longest}`}
-            accentColor={colors.accent}
-            style={styles.statCard}
-          />
-          <TodayProgressCard
-            completed={summary.completed}
-            total={summary.total}
-            style={styles.statCard}
-          />
-        </View>
-
-        {/* Bully message */}
-        <BullyMessageCard
-          message={bullyOutput.message}
-          accentColor={mode?.color}
-          style={styles.bullyCard}
-        />
-
-        {/* Today's tasks */}
-        <View
-          style={styles.section}
-          onLayout={(e) => {
-            tasksSectionY.current = e.nativeEvent.layout.y;
-          }}
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>TODAY'S TASKS</Text>
-            <Text style={styles.sectionMeta}>
-              {summary.completed}/{summary.total} completed
-            </Text>
-          </View>
-          <ProgressBar
-            progress={rate}
-            fillColor={rate >= 100 ? colors.success : colors.accent}
-            style={styles.sectionBar}
-          />
-          {tasksLoading ? (
-            <View style={styles.tasksLoading}>
-              <ActivityIndicator size="small" color={colors.accent} />
-              <Text style={styles.tasksLoadingText}>Loading tasks…</Text>
+          {/* Hero header: gradient tint + title + slogan */}
+          <View style={[styles.hero, { height: heroHeight, backgroundColor: colors.background }]}>
+            <View
+              style={[
+                styles.heroGradient,
+                {
+                  backgroundColor: `${accent}18`,
+                },
+              ]}
+            />
+            <View style={styles.heroContent}>
+              <Text style={styles.heroTitle}>Bully</Text>
+              <Text style={[styles.heroSlogan, { color: accent }]}>
+                {SLOGANS[sloganIndex]}
+              </Text>
+              <Text style={styles.heroDate}>{getTodayLabel()}</Text>
             </View>
-          ) : (
-            tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                onToggle={toggleTask}
-                style={styles.taskCard}
-              />
-            ))
-          )}
-        </View>
-
-        {/* Quick actions */}
-        <View style={styles.actions}>
-          <PrimaryButton
-            title="Check in"
-            onPress={() => {
-              scrollRef.current?.scrollTo({
-                y: tasksSectionY.current - 24,
-                animated: true,
-              });
-            }}
-            style={styles.primaryAction}
-          />
-          <View style={styles.secondaryRow}>
-            <SecondaryButton
-              title="View progress"
-              onPress={() => router.push('/(tabs)/progress')}
-              style={styles.secondaryAction}
-            />
-            <SecondaryButton
-              title="Change mode"
-              onPress={() => router.push('/modes')}
-              style={styles.secondaryAction}
-            />
           </View>
-        </View>
 
-        <View style={styles.bottomSpacer} />
-      </ScrollView>
+          {/* Cards: overlap hero */}
+          <View style={[styles.cardsWrap, { marginTop: -24 }]}>
+            {/* Weekly planner */}
+            <View style={[styles.sectionCard, styles.card]}>
+              <WeeklyPlanner
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                accentColor={accent}
+              />
+            </View>
+
+            {/* 1. Reality Check */}
+            <BullyMessageCard
+              message={bullyOutput.message}
+              accentColor={accent}
+              style={styles.card}
+            />
+
+            {/* 2. Streak */}
+            <View style={[styles.streakCard, styles.card]}>
+              <View style={styles.streakHeaderRow}>
+                <Text style={[styles.streakLabel, { color: accent }]}>Streak</Text>
+                <Text style={styles.streakMeta}>
+                  {streak.current} day{streak.current === 1 ? '' : 's'} in a row
+                </Text>
+              </View>
+              <View style={styles.streakRow}>
+                <ProgressRing
+                  progress={
+                    streak.longest > 0 ? Math.round((streak.current / streak.longest) * 100) : 0
+                  }
+                  size={68}
+                  strokeWidth={6}
+                  fillColor={accent}
+                />
+                <View style={styles.streakTextCol}>
+                  <View style={styles.streakInline}>
+                    <MaterialIcons name="local-fire-department" size={20} color={accent} />
+                    <Text style={styles.streakValue}>{streak.current}</Text>
+                    <Text style={styles.streakSub}>current</Text>
+                  </View>
+                  <View style={styles.streakInline}>
+                    <Text style={styles.streakValue}>{streak.longest}</Text>
+                    <Text style={styles.streakSub}>longest</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Focus mode row */}
+            {mode && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.modeCard,
+                  { borderColor: accent },
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => router.push('/modes')}
+              >
+                <View style={[styles.modeIconWrap, { backgroundColor: `${accent}22` }]}>
+                  <MaterialIcons
+                    name={MODE_ICON_MAP[mode.icon] ?? 'circle'}
+                    size={24}
+                    color={accent}
+                  />
+                </View>
+                <View style={styles.modeText}>
+                  <Text style={styles.modeLabel}>FOCUS MODE</Text>
+                  <Text style={[styles.modeTitle, { color: accent }]}>{mode.title}</Text>
+                  <Text style={styles.modeDesc}>{mode.shortDescription}</Text>
+                </View>
+                <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+              </Pressable>
+            )}
+
+            {/* 3. Checklist */}
+            <View
+              style={styles.section}
+              onLayout={(e) => {
+                tasksSectionY.current = e.nativeEvent.layout.y;
+              }}
+            >
+              <View style={[styles.sectionCard, styles.card]}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: accent }]}>CHECKLIST</Text>
+                  <Text style={styles.sectionMeta}>
+                    {summary.completed}/{summary.total}
+                  </Text>
+                </View>
+                <ProgressBar
+                  progress={rate}
+                  fillColor={rate >= 100 ? colors.success : accent}
+                  style={styles.sectionBar}
+                />
+                {tasksLoading ? (
+                  <View style={styles.tasksLoading}>
+                    <ActivityIndicator size="small" color={accent} />
+                    <Text style={styles.tasksLoadingText}>Loading…</Text>
+                  </View>
+                ) : (
+                  <>
+                    {tasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        onToggle={(t) => toggleTask(t)}
+                        style={styles.taskCard}
+                      />
+                    ))}
+                    {addTaskVisible ? (
+                      <View style={styles.addTaskRow}>
+                        <TextInput
+                          style={[styles.addTaskInput, { borderColor: accent }]}
+                          placeholder="Task title"
+                          placeholderTextColor={colors.textMuted}
+                          value={newTaskTitle}
+                          onChangeText={setNewTaskTitle}
+                          onSubmitEditing={handleAddTask}
+                          autoFocus
+                          returnKeyType="done"
+                        />
+                        <Pressable
+                          style={[styles.addTaskBtn, { backgroundColor: accent }]}
+                          onPress={handleAddTask}
+                        >
+                          <Text style={styles.addTaskBtnText}>Add</Text>
+                        </Pressable>
+                        <Pressable onPress={() => setAddTaskVisible(false)} style={styles.cancelBtn}>
+                          <Text style={styles.cancelBtnText}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable
+                        style={[styles.addTaskTrigger, { borderColor: accent }]}
+                        onPress={() => setAddTaskVisible(true)}
+                      >
+                        <MaterialIcons name="add" size={20} color={accent} />
+                        <Text style={[styles.addTaskTriggerText, { color: accent }]}>Add task</Text>
+                      </Pressable>
+                    )}
+                  </>
+                )}
+              </View>
+            </View>
+
+            {/* Mode-specific mini-app sections */}
+            {selectedModeId === 'gym' && <GymDashboardSection accentColor={accent} />}
+            {selectedModeId === 'money' && <FinanceDashboardSection accentColor={accent} />}
+            {selectedModeId === 'school' && <StudentDashboardSection accentColor={accent} />}
+
+            {/* Quick actions */}
+            <View style={styles.actions}>
+              <PrimaryButton
+                title="Check in"
+                onPress={() => {
+                  scrollRef.current?.scrollTo({
+                    y: tasksSectionY.current - 24,
+                    animated: true,
+                  });
+                }}
+                style={StyleSheet.flatten([styles.primaryAction, { backgroundColor: accent }])}
+              />
+              <View style={styles.secondaryRow}>
+                <SecondaryButton
+                  title="View progress"
+                  onPress={() => router.push('/(tabs)/progress')}
+                  style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
+                />
+                <SecondaryButton
+                  title="Change mode"
+                  onPress={() => router.push('/modes')}
+                  style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
+                />
+              </View>
+            </View>
+
+            <View style={styles.bottomSpacer} />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  keyboard: { flex: 1 },
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
@@ -203,24 +350,73 @@ const styles = StyleSheet.create({
   },
   loadingText: { ...typography.body, color: colors.textMuted },
   scroll: { flex: 1 },
-  scrollContent: { padding: spacing.lg, paddingBottom: 40 },
+  scrollContent: { paddingBottom: 40 },
   pressed: { opacity: 0.92 },
 
-  header: { marginBottom: spacing.section },
-  greeting: {
+  hero: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  heroGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  heroContent: {
+    zIndex: 1,
+  },
+  heroTitle: {
     ...typography.hero,
     color: colors.text,
   },
-  tagline: {
+  heroSlogan: {
     ...typography.body,
-    color: colors.textSecondary,
+    fontWeight: '600',
     marginTop: spacing.xs,
   },
-  date: {
+  heroDate: {
     ...typography.caption,
     color: colors.textMuted,
     marginTop: spacing.sm,
   },
+
+  cardsWrap: { paddingHorizontal: spacing.lg },
+  card: { marginBottom: spacing.md },
+
+  streakCard: {
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...cardShadow,
+  },
+  streakLabel: {
+    ...typography.label,
+  },
+  streakHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  streakMeta: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  streakRow: { flexDirection: 'row', alignItems: 'center' },
+  streakTextCol: {
+    flex: 1,
+    marginLeft: spacing.md,
+    gap: spacing.xs,
+  },
+  streakInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  streakValue: { ...typography.h2, color: colors.text },
+  streakSub: { ...typography.caption, color: colors.textMuted },
 
   modeCard: {
     flexDirection: 'row',
@@ -228,9 +424,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
-    marginBottom: spacing.section,
+    marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.md,
     ...cardShadow,
   },
@@ -246,19 +441,22 @@ const styles = StyleSheet.create({
   modeTitle: { ...typography.h3, marginBottom: 4 },
   modeDesc: { ...typography.caption, color: colors.textSecondary },
 
-  statsRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.section },
-  statCard: { flex: 1 },
-
-  bullyCard: { marginBottom: spacing.section },
-
-  section: { marginBottom: spacing.section },
+  section: { marginBottom: spacing.md },
+  sectionCard: {
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...cardShadow,
+  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginBottom: spacing.sm,
   },
-  sectionTitle: { ...typography.label, color: colors.textMuted },
+  sectionTitle: { ...typography.label },
   sectionMeta: { ...typography.captionStrong, color: colors.textSecondary },
   sectionBar: { marginBottom: spacing.md },
   tasksLoading: {
@@ -266,12 +464,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.xl,
+    paddingVertical: spacing.lg,
   },
   tasksLoadingText: { ...typography.caption, color: colors.textMuted },
   taskCard: { marginBottom: spacing.sm },
+  addTaskTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: borderRadius.md,
+    marginTop: spacing.sm,
+  },
+  addTaskTriggerText: { ...typography.bodyStrong },
+  addTaskRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  addTaskInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    ...typography.body,
+    color: colors.text,
+  },
+  addTaskBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.md,
+  },
+  addTaskBtnText: { ...typography.bodyStrong, color: colors.text },
+  cancelBtn: { paddingVertical: spacing.sm },
+  cancelBtnText: { ...typography.caption, color: colors.textMuted },
+  placeholderText: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
 
-  actions: { gap: spacing.md },
+  actions: { gap: spacing.md, marginTop: spacing.section },
   primaryAction: {},
   secondaryRow: { flexDirection: 'row', gap: spacing.md },
   secondaryAction: { flex: 1 },

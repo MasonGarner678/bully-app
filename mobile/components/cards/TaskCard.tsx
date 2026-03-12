@@ -1,4 +1,5 @@
 import { View, Text, Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Swipeable } from 'react-native-gesture-handler';
 import { theme } from '@/lib/theme';
 import type { Task } from '@/data/mock';
 
@@ -11,23 +12,36 @@ interface TaskCardProps {
 }
 
 export function TaskCard({ task, onToggle, style }: TaskCardProps) {
-  return (
-    <Pressable
-      onPress={() => onToggle?.(task)}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed, style]}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: task.completed }}
-    >
-      <View style={[styles.indicator, task.completed && styles.indicatorCompleted]} />
-      <View style={styles.content}>
-        <Text style={[styles.title, task.completed && styles.titleCompleted]} numberOfLines={1}>
-          {task.title}
-        </Text>
-        <Text style={styles.meta}>
-          {task.difficulty} · {task.mode}
-        </Text>
+  const renderRightActions = () => (
+    <View style={styles.actionContainer}>
+      <View style={styles.completePill}>
+        <Text style={styles.actionLabel}>{task.completed ? 'Undo' : 'Complete'}</Text>
       </View>
-    </Pressable>
+    </View>
+  );
+
+  return (
+    <Swipeable
+      renderRightActions={renderRightActions}
+      onSwipeableRightOpen={() => onToggle?.(task)}
+    >
+      <Pressable
+        onPress={() => onToggle?.(task)}
+        style={({ pressed }) => [styles.card, pressed && styles.pressed, style]}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: task.completed }}
+      >
+        <View style={[styles.indicator, task.completed && styles.indicatorCompleted]} />
+        <View style={styles.content}>
+          <Text style={[styles.title, task.completed && styles.titleCompleted]} numberOfLines={1}>
+            {task.title}
+          </Text>
+          <Text style={styles.meta}>
+            {task.difficulty} · {task.mode}
+          </Text>
+        </View>
+      </Pressable>
+    </Swipeable>
   );
 }
 
@@ -45,6 +59,21 @@ const styles = StyleSheet.create({
     ...cardShadow,
   },
   pressed: { opacity: 0.92 },
+  actionContainer: {
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  completePill: {
+    marginRight: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.success,
+  },
+  actionLabel: {
+    ...typography.captionStrong,
+    color: colors.text,
+  },
   indicator: {
     width: 22,
     height: 22,

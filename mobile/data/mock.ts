@@ -3,6 +3,7 @@
  */
 
 import type { ModeId } from './modes';
+import type { Group, GroupActivity, GroupLeaderboardEntry, GroupStreak } from '@/types/groupTypes';
 
 export interface Task {
   id: string;
@@ -12,12 +13,16 @@ export interface Task {
   dueDate: string;
   difficulty: 'easy' | 'medium' | 'hard';
   createdAt: string;
+  /** Optional: for future group accountability */
+  groupId?: string;
 }
 
 export interface StreakStats {
   current: number;
   longest: number;
   lastCompletedDate: string | null;
+  /** Optional: for future group accountability */
+  groupId?: string;
 }
 
 export interface DailySummary {
@@ -78,4 +83,41 @@ export const MOCK_TASKS: Task[] = [
     createdAt: '2025-03-11T20:00:00Z',
   },
 ];
+
+// Architecture-only mocks for future group accountability features.
+export const MOCK_GROUPS: Group[] = [
+  {
+    id: 'g1',
+    name: 'Ruthless Morning Crew',
+    description: 'Daily check-ins before 8am. No excuses.',
+    memberCount: 5,
+  },
+];
+
+export const MOCK_GROUP_STREAKS: GroupStreak[] = [
+  {
+    id: 'gs1',
+    groupId: 'g1',
+    current: 3,
+    longest: 10,
+  },
+];
+
+export const MOCK_GROUP_LEADERBOARD: GroupLeaderboardEntry[] = [
+  { userId: 'u1', groupId: 'g1', score: 120, streak: 5 },
+  { userId: 'u2', groupId: 'g1', score: 90, streak: 3 },
+];
+
+export const MOCK_GROUP_ACTIVITY: GroupActivity[] = [
+  {
+    id: 'ga1',
+    groupId: 'g1',
+    userId: 'u1',
+    type: 'task_completed',
+    modeId: 'gym',
+    message: 'Finished all gym tasks for today.',
+    createdAt: new Date().toISOString(),
+  },
+];
+
 
