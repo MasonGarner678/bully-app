@@ -1,46 +1,124 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
+import type { GymWorkout, GymWorkoutCategory } from '@/data/gymWorkouts';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
 interface GymDashboardSectionProps {
   accentColor: string;
+  selectedCategory: GymWorkoutCategory;
+  onSelectCategory: (category: GymWorkoutCategory) => void;
+  workoutsForCategory: GymWorkout[];
+  selectedWorkout: GymWorkout | null;
+  onSelectWorkout: (id: string) => void;
+  onStartWorkout: () => void;
 }
 
-const GROUPS: { title: string; items: string[] }[] = [
-  { title: 'Chest', items: ['Bench press', 'Incline dumbbell press', 'Cable fly'] },
-  { title: 'Back', items: ['Pull-ups', 'Barbell row', 'Lat pulldown'] },
-  { title: 'Legs', items: ['Squats', 'Leg press', 'Romanian deadlift'] },
-  { title: 'Shoulders', items: ['Overhead press', 'Lateral raises', 'Face pulls'] },
-  { title: 'Cardio', items: ['Treadmill 20 min', 'Row 10 min', 'Bike 15 min'] },
+const CATEGORY_LABELS: { id: GymWorkoutCategory; label: string }[] = [
+  { id: 'chest', label: 'Chest' },
+  { id: 'back', label: 'Back' },
+  { id: 'legs', label: 'Legs' },
+  { id: 'shoulders', label: 'Shoulders' },
+  { id: 'cardio', label: 'Cardio' },
 ];
 
-export function GymDashboardSection({ accentColor }: GymDashboardSectionProps) {
+export function GymDashboardSection({
+  accentColor,
+  selectedCategory,
+  onSelectCategory,
+  workoutsForCategory,
+  selectedWorkout,
+  onSelectWorkout,
+  onStartWorkout,
+}: GymDashboardSectionProps) {
   return (
     <View style={styles.container}>
       <Text style={[styles.sectionTitle, { color: accentColor }]}>Suggested workouts</Text>
-      <View style={styles.groupGrid}>
-        {GROUPS.map((group) => (
-          <View key={group.title} style={styles.groupCard}>
-            <Text style={styles.groupTitle}>{group.title}</Text>
-            {group.items.map((item) => (
-              <Text key={item} style={styles.groupItem}>
-                • {item}
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.categoryRow}
+      >
+        {CATEGORY_LABELS.map((cat) => {
+          const active = cat.id === selectedCategory;
+          return (
+            <Pressable
+              key={cat.id}
+              onPress={() => onSelectCategory(cat.id)}
+              style={[
+                styles.categoryChip,
+                active && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.categoryChipLabel,
+                  active && { color: accentColor },
+                ]}
+              >
+                {cat.label}
               </Text>
-            ))}
-          </View>
-        ))}
-      </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.workoutRow}
+      >
+        {workoutsForCategory.map((workout) => {
+          const active = selectedWorkout?.id === workout.id;
+          return (
+            <Pressable
+              key={workout.id}
+              onPress={() => onSelectWorkout(workout.id)}
+              style={[
+                styles.workoutCard,
+                active && { borderColor: accentColor, backgroundColor: colors.surfaceElevated },
+              ]}
+            >
+              <Text style={styles.workoutName}>{workout.name}</Text>
+              <Text style={styles.workoutFocus} numberOfLines={2}>
+                {workout.focus}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       <View style={styles.plannerCard}>
         <View style={styles.plannerHeader}>
-          <Text style={styles.plannerTitle}>Workout planner</Text>
-          <Text style={styles.plannerSubtitle}>Treat this like a real training app.</Text>
+          <Text style={styles.plannerTitle}>
+            {selectedWorkout ? selectedWorkout.name : 'Workout planner'}
+          </Text>
+          {selectedWorkout && (
+            <Text style={styles.plannerSubtitle} numberOfLines={2}>
+              {selectedWorkout.focus}
+            </Text>
+          )}
         </View>
+        {selectedWorkout && (
+          <View style={styles.exerciseList}>
+            {selectedWorkout.exercises.map((ex) => (
+              <View key={ex.name} style={styles.exerciseRow}>
+                <Text style={styles.exerciseName}>{ex.name}</Text>
+                <Text style={styles.exerciseMeta}>
+                  {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
         <View style={styles.plannerActions}>
-          <Pressable style={[styles.primaryBtn, { backgroundColor: accentColor }]}>
+          <Pressable
+            style={[styles.primaryBtn, { backgroundColor: accentColor }]}
+            onPress={onStartWorkout}
+          >
             <MaterialIcons name="play-arrow" size={18} color={colors.text} />
             <Text style={styles.primaryBtnLabel}>Start workout</Text>
           </Pressable>
@@ -66,13 +144,29 @@ const styles = StyleSheet.create({
     ...typography.label,
     marginBottom: spacing.sm,
   },
-  groupGrid: {
+  categoryRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  categoryChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  categoryChipLabel: {
+    ...typography.captionStrong,
+    color: colors.textSecondary,
+  },
+  workoutRow: {
+    flexDirection: 'row',
     gap: spacing.sm,
   },
-  groupCard: {
-    flexBasis: '48%',
+  workoutCard: {
+    width: 220,
     backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.md,
@@ -80,12 +174,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     ...cardShadow,
   },
-  groupTitle: {
+  workoutName: {
     ...typography.bodyStrong,
     color: colors.text,
     marginBottom: spacing.xs,
   },
-  groupItem: {
+  workoutFocus: {
     ...typography.caption,
     color: colors.textSecondary,
   },
@@ -109,6 +203,22 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
     marginTop: spacing.xs,
+  },
+  exerciseList: {
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  exerciseRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  exerciseName: {
+    ...typography.caption,
+    color: colors.text,
+  },
+  exerciseMeta: {
+    ...typography.captionStrong,
+    color: colors.textSecondary,
   },
   plannerActions: {
     gap: spacing.sm,

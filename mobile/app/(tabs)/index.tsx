@@ -28,6 +28,13 @@ import { getBullyMessageForDay } from '@/lib/bullyEngine';
 import { useStoredPreferences } from '@/hooks/useStoredPreferences';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useStreak } from '@/hooks/useStreak';
+import {
+  getPlanForDate,
+  getWorkoutById,
+  getWorkoutsByCategory,
+  type GymWorkout,
+  type GymWorkoutCategory,
+} from '@/data/gymWorkouts';
 
 const { colors, spacing, typography, borderRadius, cardShadow } = theme;
 
@@ -59,10 +66,21 @@ export default function HomeScreen() {
   const [addTaskVisible, setAddTaskVisible] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
+  const [selectedGymCategory, setSelectedGymCategory] = useState<GymWorkoutCategory>('chest');
+  const [activeWorkoutSession, setActiveWorkoutSession] = useState<GymWorkout | null>(null);
+  const hasSeededGymTasks = useRef(false);
 
   const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = getModeAccent(mode);
+  const isGym = selectedModeId === 'gym';
+
+  const gymDayPlan = isGym ? getPlanForDate(selectedDate) : null;
+  const selectedWorkout = isGym ? getWorkoutById(selectedWorkoutId) : null;
+  const workoutsForCategory: GymWorkout[] = isGym
+    ? getWorkoutsByCategory(selectedGymCategory)
+    : [];
 
   const { tasks, summary, toggleTask, addTask, isLoading: tasksLoading } = useTodayTasks(
     selectedModeId ?? null
@@ -79,6 +97,18 @@ export default function HomeScreen() {
     return () => clearInterval(id);
   }, []);
 
+  // Sync selected workout when gym day plan changes.
+  useEffect(() => {
+    if (isGym && gymDayPlan) {
+      setSelectedWorkoutId(gymDayPlan.defaultWorkoutId);
+      const workout = getWorkoutById(gymDayPlan.defaultWorkoutId);
+      if (workout) {
+        setSelectedGymCategory(workout.category);
+      }
+      hasSeededGymTasks.current = false;
+    }
+  }, [isGym, gymDayPlan?.defaultWorkoutId]);
+
   // Update streak when today's completion changes (once per day in storage)
   const prevSummary = useRef({ completed: 0, total: 0 });
   useEffect(() => {
@@ -87,6 +117,20 @@ export default function HomeScreen() {
       updateFromCompletion(rate, summary.total);
     }
   }, [summary.completed, summary.total, rate, updateFromCompletion]);
+
+  // Seed gym checklist from workout plan when there are no gym tasks yet.
+  useEffect(() => {
+    if (!isGym || !gymDayPlan) return;
+    if (tasksLoading) return;
+    if (tasks.length > 0) return;
+    if (hasSeededGymTasks.current) return;
+    hasSeededGymTasks.current = true;
+    (async () => {
+      for (const title of gymDayPlan.checklistTemplate) {
+        await addTask(title);
+      }
+    })();
+  }, [isGym, gymDayPlan, tasksLoading, tasks.length, addTask]);
 
   const bullyOutput = React.useMemo(
     () =>
@@ -120,7 +164,7 @@ export default function HomeScreen() {
     );
   }
 
-  const heroHeight = 180;
+  const heroHeight = 190;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -147,24 +191,71 @@ export default function HomeScreen() {
               ]}
             />
             <View style={styles.heroContent}>
-              <Text style={styles.heroTitle}>Bully</Text>
-              <Text style={[styles.heroSlogan, { color: accent }]}>
-                {SLOGANS[sloganIndex]}
-              </Text>
-              <Text style={styles.heroDate}>{getTodayLabel()}</Text>
+              <View style={styles.heroTopRow}>
+                <View>
+                  <Text style={styles.heroTitle}>Bully</Text>
+                  <Text style={[styles.heroSlogan, { color: accent }]}>
+                    {SLOGANS[sloganIndex]}
+                  </Text>
+                  <Text style={styles.heroDate}>{getTodayLabel()}</Text>
+                  {isGym && gymDayPlan && (
+                    <Text style={[styles.heroFocus, { color: accent }]}>
+                      Today&apos;s focus: {gymDayPlan.name}
+                    </Text>
+                  )}
+                </View>
+                {mode && (
+                  <View style={styles.heroRight}>
+                    {/* Compact mode switch */}
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.modePill,
+                        { borderColor: accent },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => router.push('/modes')}
+                    >
+                      <MaterialIcons
+                        name={MODE_ICON_MAP[mode.icon] ?? 'circle'}
+                        size={16}
+                        color={accent}
+                      />
+                      <Text style={[styles.modePillLabel, { color: accent }]}>{mode.title}</Text>
+                      <MaterialIcons name="expand-more" size={16} color={accent} />
+                    </Pressable>
+                    {/* Compact streak widget for gym */}
+                    {isGym && (
+                      <View style={styles.heroStreak}>
+                        <MaterialIcons
+                          name="local-fire-department"
+                          size={18}
+                          color={accent}
+                        />
+                        <View>
+                          <Text style={styles.heroStreakLabel}>Gym streak</Text>
+                          <Text style={styles.heroStreakValue}>
+                            {streak.current} day{streak.current === 1 ? '' : 's'}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                )}
             </View>
           </View>
 
           {/* Cards: overlap hero */}
           <View style={[styles.cardsWrap, { marginTop: -24 }]}>
-            {/* Weekly planner */}
-            <View style={[styles.sectionCard, styles.card]}>
-              <WeeklyPlanner
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                accentColor={accent}
-              />
-            </View>
+            {/* Weekly planner (gym uses it as workout calendar) */}
+            {isGym && (
+              <View style={[styles.sectionCard, styles.card]}>
+                <WeeklyPlanner
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  accentColor={accent}
+                />
+              </View>
+            )}
 
             {/* 1. Reality Check */}
             <BullyMessageCard
@@ -173,7 +264,8 @@ export default function HomeScreen() {
               style={styles.card}
             />
 
-            {/* 2. Streak */}
+            {/* 2. Streak (full card for non-gym modes) */}
+            {!isGym && (
             <View style={[styles.streakCard, styles.card]}>
               <View style={styles.streakHeaderRow}>
                 <Text style={[styles.streakLabel, { color: accent }]}>Streak</Text>
@@ -203,9 +295,10 @@ export default function HomeScreen() {
                 </View>
               </View>
             </View>
+            )}
 
-            {/* Focus mode row */}
-            {mode && (
+            {/* Focus mode row (non-gym only; gym uses compact pill in header) */}
+            {mode && !isGym && (
               <Pressable
                 style={({ pressed }) => [
                   styles.modeCard,
@@ -239,7 +332,9 @@ export default function HomeScreen() {
             >
               <View style={[styles.sectionCard, styles.card]}>
                 <View style={styles.sectionHeader}>
-                  <Text style={[styles.sectionTitle, { color: accent }]}>CHECKLIST</Text>
+                  <Text style={[styles.sectionTitle, { color: accent }]}>
+                    {isGym && gymDayPlan ? `Checklist – ${gymDayPlan.name}` : 'CHECKLIST'}
+                  </Text>
                   <Text style={styles.sectionMeta}>
                     {summary.completed}/{summary.total}
                   </Text>
@@ -301,7 +396,21 @@ export default function HomeScreen() {
             </View>
 
             {/* Mode-specific mini-app sections */}
-            {selectedModeId === 'gym' && <GymDashboardSection accentColor={accent} />}
+            {selectedModeId === 'gym' && (
+              <GymDashboardSection
+                accentColor={accent}
+                selectedCategory={selectedGymCategory}
+                onSelectCategory={setSelectedGymCategory}
+                workoutsForCategory={workoutsForCategory}
+                selectedWorkout={selectedWorkout}
+                onSelectWorkout={(id) => setSelectedWorkoutId(id)}
+                onStartWorkout={() => {
+                  if (selectedWorkout) {
+                    setActiveWorkoutSession(selectedWorkout);
+                  }
+                }}
+              />
+            )}
             {selectedModeId === 'money' && <FinanceDashboardSection accentColor={accent} />}
             {selectedModeId === 'school' && <StudentDashboardSection accentColor={accent} />}
 
@@ -330,6 +439,35 @@ export default function HomeScreen() {
                 />
               </View>
             </View>
+
+            {/* Simple workout session panel for gym mode */}
+            {activeWorkoutSession && (
+              <View style={[styles.sessionCard, styles.card]}>
+                <View style={styles.sessionHeader}>
+                  <Text style={styles.sessionTitle}>{activeWorkoutSession.name}</Text>
+                  <Pressable onPress={() => setActiveWorkoutSession(null)}>
+                    <MaterialIcons name="close" size={18} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                <Text style={styles.sessionSubtitle}>{activeWorkoutSession.focus}</Text>
+                <View style={styles.sessionList}>
+                  {activeWorkoutSession.exercises.map((ex) => (
+                    <View key={ex.name} style={styles.sessionRow}>
+                      <Text style={styles.sessionExercise}>{ex.name}</Text>
+                      <Text style={styles.sessionMeta}>
+                        {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+                <Pressable
+                  style={[styles.primaryBtnSession, { backgroundColor: accent }]}
+                  onPress={() => setActiveWorkoutSession(null)}
+                >
+                  <Text style={styles.primaryBtnSessionLabel}>Complete workout</Text>
+                </Pressable>
+              </View>
+            )}
 
             <View style={styles.bottomSpacer} />
           </View>
@@ -365,6 +503,12 @@ const styles = StyleSheet.create({
   heroContent: {
     zIndex: 1,
   },
+  heroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
   heroTitle: {
     ...typography.hero,
     color: colors.text,
@@ -378,6 +522,31 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textMuted,
     marginTop: spacing.sm,
+  },
+  heroFocus: {
+    ...typography.captionStrong,
+    marginTop: spacing.xs,
+  },
+  heroRight: {
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+  },
+  heroStreak: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.card,
+  },
+  heroStreakLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  heroStreakValue: {
+    ...typography.captionStrong,
+    color: colors.text,
   },
 
   cardsWrap: { paddingHorizontal: spacing.lg },
@@ -440,6 +609,20 @@ const styles = StyleSheet.create({
   modeLabel: { ...typography.label, color: colors.textMuted, marginBottom: 4 },
   modeTitle: { ...typography.h3, marginBottom: 4 },
   modeDesc: { ...typography.caption, color: colors.textSecondary },
+  modePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  modePillLabel: {
+    ...typography.captionStrong,
+  },
 
   section: { marginBottom: spacing.md },
   sectionCard: {
@@ -506,4 +689,53 @@ const styles = StyleSheet.create({
   secondaryAction: { flex: 1 },
 
   bottomSpacer: { height: spacing.xxl },
+  sessionCard: {
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...cardShadow,
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  sessionTitle: {
+    ...typography.bodyStrong,
+    color: colors.text,
+  },
+  sessionSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
+  sessionList: {
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  sessionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  sessionExercise: {
+    ...typography.caption,
+    color: colors.text,
+  },
+  sessionMeta: {
+    ...typography.captionStrong,
+    color: colors.textSecondary,
+  },
+  primaryBtnSession: {
+    marginTop: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.lg,
+    alignItems: 'center',
+  },
+  primaryBtnSessionLabel: {
+    ...typography.bodyStrong,
+    color: colors.text,
+  },
 });

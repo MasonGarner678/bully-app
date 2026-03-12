@@ -1,12 +1,13 @@
 /**
  * Task persistence by date. Designed so the same interface can be backed by an API later.
- * Key format: tasks_YYYY-MM-DD for daily tasks.
+ * Key format: tasks_YYYY-MM-DD for daily tasks. Tasks are stored per date; each task has a mode.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Task } from '@/data/mock';
-import { MOCK_TASKS } from '@/data/mock';
 import { STORAGE_KEYS } from '@/lib/storage';
+import type { ModeId } from '@/data/modes';
+import { getModeById } from '@/data/modes';
 
 function taskKey(dateStr: string): string {
   return `${STORAGE_KEYS.tasksPrefix}${dateStr}`;
@@ -33,13 +34,22 @@ export function getTodayDateStr(): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Default tasks for a given date (seed when no stored tasks). Based on MOCK_TASKS with date and ids set. */
-export function getDefaultTasksForDate(dateStr: string): Task[] {
+/** Default tasks for a given date and mode (seed when no tasks for that mode). */
+export function getDefaultTasksForDate(dateStr: string, modeId: ModeId): Task[] {
+  // Gym mode uses its own workout-plan-based checklist seeding.
+  if (modeId === 'gym') {
+    return [];
+  }
+  const mode = getModeById(modeId);
+  const goals = mode?.sampleGoals ?? ['Complete task'];
   const now = new Date().toISOString();
-  return MOCK_TASKS.map((t, i) => ({
-    ...t,
-    id: `${dateStr}-${i + 1}-${t.mode}`,
+  return goals.map((title, i) => ({
+    id: `${dateStr}-${modeId}-${i + 1}-${Date.now()}`,
+    title,
+    mode: modeId,
+    completed: false,
     dueDate: dateStr,
+    difficulty: 'medium',
     createdAt: now,
   }));
 }
