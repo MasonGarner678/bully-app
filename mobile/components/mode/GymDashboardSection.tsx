@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   Modal,
   TextInput,
+  Alert,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
@@ -23,6 +24,8 @@ interface GymDashboardSectionProps {
   onSelectWorkout: (id: string) => void;
   onStartWorkout: () => void;
   activeWorkoutSession: GymWorkout | null;
+  sessionExerciseCompleted: boolean[];
+  onToggleSessionExercise: (index: number) => void;
   onCloseSession: () => void;
   customWorkout: GymWorkout;
   onCustomWorkoutChange: (workout: GymWorkout) => void;
@@ -134,6 +137,9 @@ function EditWorkoutModal({
   getDefault: () => GymWorkout | null;
 }) {
   const [editing, setEditing] = useState<GymWorkout>(workout);
+  useEffect(() => {
+    setEditing(workout);
+  }, [workout]);
   const defaultWorkout = getDefault();
 
   const addEmpty = () => {
@@ -147,11 +153,11 @@ function EditWorkoutModal({
   };
 
   return (
-    <Modal visible transparent animationType="slide">
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
+    <Modal visible transparent animationType="fade">
+      <View style={styles.modalBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.modalContent}>
-          <Pressable onPress={() => {}}>
-            <View style={styles.modalInner}>
+          <View style={styles.modalInner}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Edit workout</Text>
                 <Pressable onPress={onClose} hitSlop={12}>
@@ -223,9 +229,8 @@ function EditWorkoutModal({
                 </Pressable>
               </View>
             </View>
-          </Pressable>
         </View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
@@ -239,6 +244,8 @@ export function GymDashboardSection({
   onSelectWorkout,
   onStartWorkout,
   activeWorkoutSession,
+  sessionExerciseCompleted,
+  onToggleSessionExercise,
   onCloseSession,
   customWorkout,
   onCustomWorkoutChange,
@@ -390,21 +397,91 @@ export function GymDashboardSection({
           </View>
           <Text style={styles.sessionSubtitle}>{activeWorkoutSession.focus}</Text>
           <View style={styles.sessionList}>
-            {activeWorkoutSession.exercises.map((ex) => (
-              <View key={ex.name} style={styles.sessionRow}>
-                <Text style={styles.sessionExercise}>{ex.name}</Text>
-                <Text style={styles.sessionMeta}>
-                  {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
-                </Text>
-              </View>
-            ))}
+            {activeWorkoutSession.exercises.map((ex, i) => {
+              const completed = sessionExerciseCompleted[i] === true;
+              return (
+                <Pressable
+                  key={`${ex.name}-${i}`}
+                  style={[styles.sessionRow, completed && styles.sessionRowCompleted]}
+                  onPress={() => onToggleSessionExercise(i)}
+                >
+                  <Text
+                    style={[
+                      styles.sessionExercise,
+                      completed && styles.sessionExerciseCompleted,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {ex.name}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.sessionMeta,
+                      completed && styles.sessionExerciseCompleted,
+                    ]}
+                  >
+                    {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.sessionCheckbox,
+                      completed && { backgroundColor: accentColor, borderColor: accentColor },
+                    ]}
+                  >
+                    {completed && (
+                      <MaterialIcons name="check" size={14} color={colors.text} />
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
-          <Pressable
-            style={[styles.primaryBtn, { backgroundColor: accentColor }]}
-            onPress={onCloseSession}
-          >
-            <Text style={styles.primaryBtnLabel}>Complete workout</Text>
-          </Pressable>
+          {activeWorkoutSession.exercises.length > 0 &&
+            !sessionExerciseCompleted.every(Boolean) && (
+              <Text style={styles.sessionHelperText}>
+                Finish all exercises to complete workout.
+              </Text>
+            )}
+          <View style={styles.sessionActions}>
+            <Pressable
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: accentColor },
+                (activeWorkoutSession.exercises.length === 0 ||
+                  sessionExerciseCompleted.length !== activeWorkoutSession.exercises.length ||
+                  !sessionExerciseCompleted.every(Boolean)) && styles.sessionBtnDisabled,
+              ]}
+              onPress={
+                activeWorkoutSession.exercises.length > 0 &&
+                sessionExerciseCompleted.length === activeWorkoutSession.exercises.length &&
+                sessionExerciseCompleted.every(Boolean)
+                  ? onCloseSession
+                  : undefined
+              }
+              disabled={
+                activeWorkoutSession.exercises.length === 0 ||
+                sessionExerciseCompleted.length !== activeWorkoutSession.exercises.length ||
+                !sessionExerciseCompleted.every(Boolean)
+              }
+            >
+              <Text style={styles.primaryBtnLabel}>Complete workout</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.giveUpBtn, { borderColor: colors.textMuted }]}
+              onPress={() => {
+                Alert.alert(
+                  'Give up?',
+                  'Your muscles noticed.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Give up', style: 'destructive', onPress: onCloseSession },
+                  ]
+                );
+              }}
+            >
+              <Text style={styles.giveUpBtnLabel}>Give up</Text>
+            </Pressable>
+          </View>
         </View>
       )}
     </View>
@@ -470,9 +547,96 @@ const styles = StyleSheet.create({
   plannerHeader: {
     marginBottom: spacing.md,
   },
+  plannerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
   plannerTitle: {
     ...typography.bodyStrong,
     color: colors.text,
+    flex: 1,
+  },
+  customExerciseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  customInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    ...typography.caption,
+    color: colors.text,
+  },
+  customInputSmall: {
+    width: 52,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+    ...typography.caption,
+    color: colors.text,
+  },
+  addExerciseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: borderRadius.md,
+    marginTop: spacing.xs,
+  },
+  addExerciseLabel: {
+    ...typography.captionStrong,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalContent: {
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxHeight: '80%',
+  },
+  modalInner: {
+    padding: spacing.lg,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  modalTitle: {
+    ...typography.h3,
+    color: colors.text,
+  },
+  modalScroll: {
+    maxHeight: 320,
+    marginBottom: spacing.md,
+  },
+  modalActions: {
+    gap: spacing.sm,
+  },
+  resetBtn: {
+    borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  resetBtnLabel: {
+    ...typography.bodyStrong,
   },
   plannerSubtitle: {
     ...typography.caption,
@@ -546,19 +710,59 @@ const styles = StyleSheet.create({
   },
   sessionList: {
     gap: spacing.xs,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
   },
   sessionRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sessionRowCompleted: {
+    opacity: 0.7,
   },
   sessionExercise: {
     ...typography.caption,
     color: colors.text,
+    flex: 1,
+  },
+  sessionExerciseCompleted: {
+    color: colors.textSecondary,
+    textDecorationLine: 'line-through',
   },
   sessionMeta: {
     ...typography.captionStrong,
     color: colors.textSecondary,
+  },
+  sessionCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sessionHelperText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
+  sessionActions: {
+    gap: spacing.sm,
+  },
+  sessionBtnDisabled: {
+    opacity: 0.5,
+  },
+  giveUpBtn: {
+    borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  giveUpBtnLabel: {
+    ...typography.body,
+    color: colors.textMuted,
   },
 });
 

@@ -72,6 +72,7 @@ export default function HomeScreen() {
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [selectedGymCategory, setSelectedGymCategory] = useState<GymWorkoutCategory>('chest');
   const [activeWorkoutSession, setActiveWorkoutSession] = useState<GymWorkout | null>(null);
+  const [sessionExerciseCompleted, setSessionExerciseCompleted] = useState<boolean[]>([]);
   const [customWorkout, setCustomWorkout] = useState<GymWorkout>(() => createEmptyCustomWorkout());
   const [editedWorkouts, setEditedWorkouts] = useState<Record<string, GymWorkout>>({});
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
@@ -427,10 +428,22 @@ export default function HomeScreen() {
                 onStartWorkout={() => {
                   if (displayWorkout) {
                     setActiveWorkoutSession(displayWorkout);
+                    setSessionExerciseCompleted(displayWorkout.exercises.map(() => false));
                   }
                 }}
                 activeWorkoutSession={activeWorkoutSession}
-                onCloseSession={() => setActiveWorkoutSession(null)}
+                sessionExerciseCompleted={sessionExerciseCompleted}
+                onToggleSessionExercise={(index) => {
+                  setSessionExerciseCompleted((prev) => {
+                    const next = [...prev];
+                    if (index >= 0 && index < next.length) next[index] = !next[index];
+                    return next;
+                  });
+                }}
+                onCloseSession={() => {
+                  setActiveWorkoutSession(null);
+                  setSessionExerciseCompleted([]);
+                }}
                 customWorkout={customWorkout}
                 onCustomWorkoutChange={setCustomWorkout}
                 editingWorkoutId={editingWorkoutId}

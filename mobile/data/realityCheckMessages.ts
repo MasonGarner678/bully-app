@@ -33,7 +33,6 @@ const GYM_LOW: string[] = [
   "Your muscles called. They're waiting.",
   "Rest day or excuse day? Be honest.",
   "The couch won't get you there.",
-  "Tomorrow's workout is already harder because of today.",
   "No rep, no gain. Simple math.",
 ];
 
