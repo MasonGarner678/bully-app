@@ -1,4 +1,4 @@
-export type GymWorkoutCategory = 'chest' | 'back' | 'legs' | 'shoulders' | 'cardio' | 'full_body' | 'recovery' | 'rest';
+export type GymWorkoutCategory = 'chest' | 'back' | 'legs' | 'shoulders' | 'cardio' | 'custom' | 'full_body' | 'recovery' | 'rest';
 
 export interface GymExercise {
   name: string;
@@ -371,6 +371,18 @@ export function getWorkoutById(id: string | null | undefined): GymWorkout | null
 }
 
 export function getWorkoutsByCategory(category: GymWorkoutCategory): GymWorkout[] {
+  if (category === 'custom') return [];
   return GYM_WORKOUTS.filter((w) => w.category === category);
+}
+
+/** Default empty custom workout for the builder */
+export function createEmptyCustomWorkout(): GymWorkout {
+  return {
+    id: 'custom',
+    name: 'Custom',
+    category: 'custom',
+    focus: 'Your workout, your rules.',
+    exercises: [],
+  };
 }
 

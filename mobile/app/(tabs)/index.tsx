@@ -34,6 +34,7 @@ import {
   getPlanForDate,
   getWorkoutById,
   getWorkoutsByCategory,
+  createEmptyCustomWorkout,
   type GymWorkout,
   type GymWorkoutCategory,
 } from '@/data/gymWorkouts';
@@ -71,6 +72,9 @@ export default function HomeScreen() {
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [selectedGymCategory, setSelectedGymCategory] = useState<GymWorkoutCategory>('chest');
   const [activeWorkoutSession, setActiveWorkoutSession] = useState<GymWorkout | null>(null);
+  const [customWorkout, setCustomWorkout] = useState<GymWorkout>(() => createEmptyCustomWorkout());
+  const [editedWorkouts, setEditedWorkouts] = useState<Record<string, GymWorkout>>({});
+  const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const hasSeededGymTasks = useRef(false);
 
   const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
@@ -79,7 +83,11 @@ export default function HomeScreen() {
   const isGym = selectedModeId === 'gym';
 
   const gymDayPlan = isGym ? getPlanForDate(selectedDate) : null;
-  const selectedWorkout = isGym ? getWorkoutById(selectedWorkoutId) : null;
+  const displayWorkout: GymWorkout | null = isGym
+    ? selectedGymCategory === 'custom'
+      ? customWorkout
+      : (editedWorkouts[selectedWorkoutId ?? ''] ?? getWorkoutById(selectedWorkoutId) ?? null)
+    : null;
   const workoutsForCategory: GymWorkout[] = isGym
     ? getWorkoutsByCategory(selectedGymCategory)
     : [];
@@ -404,17 +412,48 @@ export default function HomeScreen() {
               <GymDashboardSection
                 accentColor={accent}
                 selectedCategory={selectedGymCategory}
-                onSelectCategory={setSelectedGymCategory}
+                onSelectCategory={(cat) => {
+                  setSelectedGymCategory(cat);
+                  if (cat === 'custom') {
+                    setSelectedWorkoutId(null);
+                  } else {
+                    const list = getWorkoutsByCategory(cat);
+                    setSelectedWorkoutId(list[0]?.id ?? null);
+                  }
+                }}
                 workoutsForCategory={workoutsForCategory}
-                selectedWorkout={selectedWorkout}
+                selectedWorkout={displayWorkout}
                 onSelectWorkout={(id) => setSelectedWorkoutId(id)}
                 onStartWorkout={() => {
-                  if (selectedWorkout) {
-                    setActiveWorkoutSession(selectedWorkout);
+                  if (displayWorkout) {
+                    setActiveWorkoutSession(displayWorkout);
                   }
                 }}
                 activeWorkoutSession={activeWorkoutSession}
                 onCloseSession={() => setActiveWorkoutSession(null)}
+                customWorkout={customWorkout}
+                onCustomWorkoutChange={setCustomWorkout}
+                editingWorkoutId={editingWorkoutId}
+                workoutToEdit={
+                  editingWorkoutId
+                    ? (editedWorkouts[editingWorkoutId] ?? getWorkoutById(editingWorkoutId) ?? null)
+                    : null
+                }
+                onOpenEdit={(id) => setEditingWorkoutId(id)}
+                onCloseEdit={() => setEditingWorkoutId(null)}
+                onSaveEditedWorkout={(id, workout) => {
+                  setEditedWorkouts((prev) => ({ ...prev, [id]: workout }));
+                  setEditingWorkoutId(null);
+                }}
+                onResetWorkout={(id) => {
+                  setEditedWorkouts((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  setEditingWorkoutId(null);
+                }}
+                getDefaultWorkout={getWorkoutById}
               />
             )}
             {selectedModeId === 'money' && <FinanceDashboardSection accentColor={accent} />}

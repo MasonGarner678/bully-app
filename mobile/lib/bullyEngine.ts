@@ -1,10 +1,15 @@
 /**
  * Rule-based bully message generator.
- * Sharp, addictive, accountable tone. Safe: no self-harm, slurs, or abuse.
+ * Witty, playful, impactful tone. Sharp accountability with humor.
  */
 
 import type { ModeId } from '@/data/modes';
 import type { BullyIntensity } from '@/lib/storage';
+import {
+  getRealityCheckPool,
+  pickRandomMessage,
+  type ProgressType,
+} from '@/data/realityCheckMessages';
 
 // ---- Input / Output types ----
 
@@ -182,6 +187,13 @@ function getCategory(input: BullyEngineInput): BullyMessageCategory {
   return 'neutral';
 }
 
+/** Map engine category to progress type for witty mode-specific messages */
+function categoryToProgressType(category: BullyMessageCategory): ProgressType {
+  if (category === 'praise') return 'good';
+  if (category === 'neutral') return 'average';
+  return 'low'; // disappointed, ruthless
+}
+
 // ---- Public API ----
 
 /**
@@ -190,8 +202,17 @@ function getCategory(input: BullyEngineInput): BullyMessageCategory {
  */
 export function generateBullyMessage(input: BullyEngineInput): BullyEngineOutput {
   const category = getCategory(input);
-  const intensity = input.intensity;
+  const progressType = categoryToProgressType(category);
 
+  // Prefer witty mode-specific pools for gym, money, school
+  const wittyPool = getRealityCheckPool(input.modeId, progressType);
+  if (wittyPool.length > 0) {
+    const message = pickRandomMessage(wittyPool);
+    return { message, category };
+  }
+
+  // Fallback: existing intensity-based pools for other modes
+  const intensity = input.intensity;
   const pool =
     category === 'praise'
       ? PRAISE[intensity]
