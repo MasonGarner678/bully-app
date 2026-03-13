@@ -14,6 +14,9 @@ interface GymDashboardSectionProps {
   selectedWorkout: GymWorkout | null;
   onSelectWorkout: (id: string) => void;
   onStartWorkout: () => void;
+  /** When set, show session panel directly below Workout Planner */
+  activeWorkoutSession: GymWorkout | null;
+  onCloseSession: () => void;
 }
 
 const CATEGORY_LABELS: { id: GymWorkoutCategory; label: string }[] = [
@@ -32,6 +35,8 @@ export function GymDashboardSection({
   selectedWorkout,
   onSelectWorkout,
   onStartWorkout,
+  activeWorkoutSession,
+  onCloseSession,
 }: GymDashboardSectionProps) {
   return (
     <View style={styles.container}>
@@ -132,6 +137,35 @@ export function GymDashboardSection({
           </Pressable>
         </View>
       </View>
+
+      {/* Workout session panel: directly below planner, same section */}
+      {activeWorkoutSession && (
+        <View style={styles.sessionCard}>
+          <View style={styles.sessionHeader}>
+            <Text style={styles.sessionTitle}>{activeWorkoutSession.name}</Text>
+            <Pressable onPress={onCloseSession} hitSlop={12}>
+              <MaterialIcons name="close" size={20} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+          <Text style={styles.sessionSubtitle}>{activeWorkoutSession.focus}</Text>
+          <View style={styles.sessionList}>
+            {activeWorkoutSession.exercises.map((ex) => (
+              <View key={ex.name} style={styles.sessionRow}>
+                <Text style={styles.sessionExercise}>{ex.name}</Text>
+                <Text style={styles.sessionMeta}>
+                  {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
+                </Text>
+              </View>
+            ))}
+          </View>
+          <Pressable
+            style={[styles.primaryBtn, { backgroundColor: accentColor }]}
+            onPress={onCloseSession}
+          >
+            <Text style={styles.primaryBtnLabel}>Complete workout</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -243,6 +277,46 @@ const styles = StyleSheet.create({
   },
   secondaryBtnLabel: {
     ...typography.caption,
+    color: colors.textSecondary,
+  },
+  sessionCard: {
+    marginTop: spacing.md,
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...cardShadow,
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  sessionTitle: {
+    ...typography.bodyStrong,
+    color: colors.text,
+  },
+  sessionSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
+  sessionList: {
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  sessionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  sessionExercise: {
+    ...typography.caption,
+    color: colors.text,
+  },
+  sessionMeta: {
+    ...typography.captionStrong,
     color: colors.textSecondary,
   },
 });

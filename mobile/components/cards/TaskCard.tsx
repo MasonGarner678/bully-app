@@ -1,5 +1,6 @@
 import { View, Text, Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
 import type { Task } from '@/data/mock';
 
@@ -8,10 +9,11 @@ const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 interface TaskCardProps {
   task: Task;
   onToggle?: (task: Task) => void;
+  onDelete?: (task: Task) => void;
   style?: ViewStyle;
 }
 
-export function TaskCard({ task, onToggle, style }: TaskCardProps) {
+export function TaskCard({ task, onToggle, onDelete, style }: TaskCardProps) {
   const renderRightActions = () => (
     <View style={styles.actionContainer}>
       <View style={styles.completePill}>
@@ -40,6 +42,19 @@ export function TaskCard({ task, onToggle, style }: TaskCardProps) {
             {task.difficulty} · {task.mode}
           </Text>
         </View>
+        {onDelete && (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onDelete(task);
+            }}
+            hitSlop={12}
+            style={styles.deleteWrap}
+            accessibilityLabel="Delete task"
+          >
+            <MaterialIcons name="delete-outline" size={20} color={colors.textMuted} />
+          </Pressable>
+        )}
       </Pressable>
     </Swipeable>
   );
@@ -87,6 +102,10 @@ const styles = StyleSheet.create({
     borderColor: colors.success,
   },
   content: { flex: 1 },
+  deleteWrap: {
+    paddingLeft: spacing.sm,
+    justifyContent: 'center',
+  },
   title: {
     ...typography.bodyStrong,
     color: colors.text,

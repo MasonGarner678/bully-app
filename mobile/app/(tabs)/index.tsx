@@ -22,7 +22,9 @@ import { GymDashboardSection } from '@/components/mode/GymDashboardSection';
 import { FinanceDashboardSection } from '@/components/mode/FinanceDashboardSection';
 import { StudentDashboardSection } from '@/components/mode/StudentDashboardSection';
 import { theme } from '@/lib/theme';
+import { getHeroGradientColors } from '@/lib/heroGradient';
 import { getModeById } from '@/data/modes';
+import { LinearGradient } from 'expo-linear-gradient';
 import { getTodayLabel } from '@/lib/utils';
 import { getBullyMessageForDay } from '@/lib/bullyEngine';
 import { useStoredPreferences } from '@/hooks/useStoredPreferences';
@@ -82,8 +84,12 @@ export default function HomeScreen() {
     ? getWorkoutsByCategory(selectedGymCategory)
     : [];
 
-  const { tasks, summary, toggleTask, addTask, isLoading: tasksLoading } = useTodayTasks(
-    selectedModeId ?? null
+  const dateStrOverride = isGym
+    ? selectedDate.toISOString().slice(0, 10)
+    : null;
+  const { tasks, summary, toggleTask, addTask, removeTask, isLoading: tasksLoading } = useTodayTasks(
+    selectedModeId ?? null,
+    dateStrOverride
   );
   const { streak, updateFromCompletion } = useStreak();
 
@@ -97,7 +103,7 @@ export default function HomeScreen() {
     return () => clearInterval(id);
   }, []);
 
-  // Sync selected workout when gym day plan changes.
+  // Sync selected workout and reset per-day seed when gym day changes.
   useEffect(() => {
     if (isGym && gymDayPlan) {
       setSelectedWorkoutId(gymDayPlan.defaultWorkoutId);
@@ -107,7 +113,7 @@ export default function HomeScreen() {
       }
       hasSeededGymTasks.current = false;
     }
-  }, [isGym, gymDayPlan?.defaultWorkoutId]);
+  }, [isGym, gymDayPlan?.defaultWorkoutId, dateStrOverride]);
 
   // Update streak when today's completion changes (once per day in storage)
   const prevSummary = useRef({ completed: 0, total: 0 });
@@ -118,7 +124,7 @@ export default function HomeScreen() {
     }
   }, [summary.completed, summary.total, rate, updateFromCompletion]);
 
-  // Seed gym checklist from workout plan when there are no gym tasks yet.
+  // Seed gym checklist for the selected day when that day has no tasks yet.
   useEffect(() => {
     if (!isGym || !gymDayPlan) return;
     if (tasksLoading) return;
@@ -180,15 +186,11 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Hero header: gradient tint + title + slogan */}
-          <View style={[styles.hero, { height: heroHeight, backgroundColor: colors.background }]}>
-            <View
-              style={[
-                styles.heroGradient,
-                {
-                  backgroundColor: `${accent}18`,
-                },
-              ]}
+          {/* Hero header: soft gradient fade per mode */}
+          <View style={[styles.hero, { height: heroHeight }]}>
+            <LinearGradient
+              colors={getHeroGradientColors(selectedModeId ?? undefined)}
+              style={StyleSheet.absoluteFill}
             />
             <View style={styles.heroContent}>
               <View style={styles.heroTopRow}>
@@ -241,6 +243,7 @@ export default function HomeScreen() {
                     )}
                   </View>
                 )}
+              </View>
             </View>
           </View>
 
@@ -356,6 +359,7 @@ export default function HomeScreen() {
                         key={task.id}
                         task={task}
                         onToggle={(t) => toggleTask(t)}
+                        onDelete={removeTask}
                         style={styles.taskCard}
                       />
                     ))}
@@ -409,6 +413,8 @@ export default function HomeScreen() {
                     setActiveWorkoutSession(selectedWorkout);
                   }
                 }}
+                activeWorkoutSession={activeWorkoutSession}
+                onCloseSession={() => setActiveWorkoutSession(null)}
               />
             )}
             {selectedModeId === 'money' && <FinanceDashboardSection accentColor={accent} />}
@@ -440,35 +446,6 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* Simple workout session panel for gym mode */}
-            {activeWorkoutSession && (
-              <View style={[styles.sessionCard, styles.card]}>
-                <View style={styles.sessionHeader}>
-                  <Text style={styles.sessionTitle}>{activeWorkoutSession.name}</Text>
-                  <Pressable onPress={() => setActiveWorkoutSession(null)}>
-                    <MaterialIcons name="close" size={18} color={colors.textSecondary} />
-                  </Pressable>
-                </View>
-                <Text style={styles.sessionSubtitle}>{activeWorkoutSession.focus}</Text>
-                <View style={styles.sessionList}>
-                  {activeWorkoutSession.exercises.map((ex) => (
-                    <View key={ex.name} style={styles.sessionRow}>
-                      <Text style={styles.sessionExercise}>{ex.name}</Text>
-                      <Text style={styles.sessionMeta}>
-                        {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                <Pressable
-                  style={[styles.primaryBtnSession, { backgroundColor: accent }]}
-                  onPress={() => setActiveWorkoutSession(null)}
-                >
-                  <Text style={styles.primaryBtnSessionLabel}>Complete workout</Text>
-                </Pressable>
-              </View>
-            )}
-
             <View style={styles.bottomSpacer} />
           </View>
         </ScrollView>
@@ -496,9 +473,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     justifyContent: 'flex-end',
     overflow: 'hidden',
-  },
-  heroGradient: {
-    ...StyleSheet.absoluteFillObject,
   },
   heroContent: {
     zIndex: 1,
@@ -689,53 +663,4 @@ const styles = StyleSheet.create({
   secondaryAction: { flex: 1 },
 
   bottomSpacer: { height: spacing.xxl },
-  sessionCard: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
-  sessionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  sessionTitle: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
-  sessionSubtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
-  },
-  sessionList: {
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  sessionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  sessionExercise: {
-    ...typography.caption,
-    color: colors.text,
-  },
-  sessionMeta: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-  },
-  primaryBtnSession: {
-    marginTop: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: borderRadius.lg,
-    alignItems: 'center',
-  },
-  primaryBtnSessionLabel: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
 });
