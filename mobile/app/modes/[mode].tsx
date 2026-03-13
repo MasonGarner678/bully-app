@@ -8,9 +8,9 @@ import { theme } from '@/lib/theme';
 import { getModeById } from '@/data/modes';
 import { setSelectedModeId } from '@/lib/storage';
 import type { ModeId } from '@/data/modes';
-import { MOCK_STREAK } from '@/data/mock';
 import { getBullyMessageForDay } from '@/lib/bullyEngine';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
+import { useStreak } from '@/hooks/useStreak';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -25,8 +25,9 @@ const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name'
 export default function ModeDetailScreen() {
   const { mode: modeParam } = useLocalSearchParams<{ mode: string }>();
   const router = useRouter();
-  const { summary } = useTodayTasks();
   const modeId = (modeParam ?? 'gym') as ModeId;
+  const { streak } = useStreak();
+  const { summary } = useTodayTasks(modeId);
   const mode = getModeById(modeId);
 
   if (!mode) {
@@ -43,7 +44,7 @@ export default function ModeDetailScreen() {
   const sampleBully = getBullyMessageForDay({
     modeId,
     intensity: 'medium',
-    currentStreak: MOCK_STREAK.current,
+    currentStreak: streak.current,
     completedToday: summary.completed,
     totalToday: summary.total,
   });

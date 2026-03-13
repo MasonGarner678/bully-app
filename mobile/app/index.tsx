@@ -1,26 +1,28 @@
 /**
- * Gate screen: runs on app launch, checks onboarding, redirects to onboarding or tabs.
- * Renders nothing visible (same background as splash) and hides splash only when redirecting to avoid flicker.
+ * Gate screen: branded loading while checking onboarding, then redirect to onboarding or tabs.
  */
 
 import { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { getOnboardingDone } from '@/lib/storage';
 import { theme } from '@/lib/theme';
 
-const { colors } = theme;
+const { colors, spacing, typography } = theme;
 
 export default function GateScreen() {
   const router = useRouter();
+
+  useEffect(() => {
+    SplashScreen.hideAsync();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     getOnboardingDone()
       .then((done) => {
         if (cancelled) return;
-        SplashScreen.hideAsync();
         if (done) {
           router.replace('/(tabs)');
         } else {
@@ -28,20 +30,47 @@ export default function GateScreen() {
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          SplashScreen.hideAsync();
-          router.replace('/(tabs)');
-        }
+        if (!cancelled) router.replace('/(tabs)');
       });
     return () => { cancelled = true; };
   }, [router]);
 
-  return <View style={styles.container} />;
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Bully</Text>
+      <Text style={styles.slogan}>
+        When motivation fails,{'\n'}discipline won't.
+      </Text>
+      <ActivityIndicator
+        size="small"
+        color={colors.textMuted}
+        style={styles.spinner}
+      />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+  },
+  title: {
+    ...typography.hero,
+    color: colors.text,
+    marginBottom: spacing.md,
+  },
+  slogan: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: spacing.xl,
+  },
+  spinner: {
+    marginTop: spacing.lg,
   },
 });

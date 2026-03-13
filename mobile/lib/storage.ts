@@ -16,6 +16,8 @@ export const STORAGE_KEYS = {
   bullyIntensity: `${KEY_PREFIX}bullyIntensity`,
   /** Tasks key prefix; append date (YYYY-MM-DD) for per-day tasks. */
   tasksPrefix: `${KEY_PREFIX}tasks_`,
+  /** Streak stats (current, longest, lastCompletedDate). */
+  streak: `${KEY_PREFIX}streak`,
 } as const;
 
 export type BullyIntensity = 'light' | 'medium' | 'ruthless';

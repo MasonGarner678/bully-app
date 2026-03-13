@@ -2,13 +2,16 @@ import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatCard } from '@/components/cards';
 import { theme } from '@/lib/theme';
-import { MOCK_STREAK } from '@/data/mock';
+import { useStoredPreferences } from '@/hooks/useStoredPreferences';
+import { useStreak } from '@/hooks/useStreak';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 
 const { colors, spacing, typography, borderRadius, cardShadow } = theme;
 
 export default function ProgressScreen() {
-  const { summary } = useTodayTasks();
+  const { selectedModeId } = useStoredPreferences();
+  const { streak, isLoading: streakLoading } = useStreak();
+  const { summary } = useTodayTasks(selectedModeId ?? null);
   const rate = summary.completionRate;
 
   return (
@@ -26,13 +29,13 @@ export default function ProgressScreen() {
         <View style={styles.cards}>
           <StatCard
             label="Current streak"
-            value={MOCK_STREAK.current}
+            value={streak.current}
             subtitle="days in a row"
             accentColor={colors.accent}
           />
           <StatCard
             label="Longest streak"
-            value={MOCK_STREAK.longest}
+            value={streak.longest}
             subtitle="your best run"
           />
           <StatCard
