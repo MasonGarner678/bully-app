@@ -1,0 +1,238 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { PrimaryButton } from '@/components/buttons';
+import { useFinance } from '@/hooks/useFinance';
+import { getTodayDateStr } from '@/lib/taskStorage';
+import { getModeById } from '@/data/modes';
+import type { ExpenseTag } from '@/types/finance';
+import { theme } from '@/lib/theme';
+
+const { colors, spacing, borderRadius, typography } = theme;
+const MONEY = getModeById('money');
+const ACCENT = MONEY?.secondaryColor ?? MONEY?.color ?? '#22c55e';
+
+const TAGS: { id: ExpenseTag | 'none'; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'need', label: 'Need' },
+  { id: 'want', label: 'Want' },
+  { id: 'impulse', label: 'Impulse' },
+];
+
+export default function AddExpenseScreen() {
+  const router = useRouter();
+  const { id: editId } = useLocalSearchParams<{ id?: string }>();
+  const { categories, addExpense, updateExpense, deleteExpense, state, refresh } = useFinance();
+
+  const [amount, setAmount] = useState('');
+  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? 'food');
+  const [description, setDescription] = useState('');
+  const [dateStr, setDateStr] = useState(getTodayDateStr());
+  const [tag, setTag] = useState<ExpenseTag | 'none'>('none');
+
+  useEffect(() => {
+    if (categories.length && !categories.find((c) => c.id === categoryId)) {
+      setCategoryId(categories[0].id);
+    }
+  }, [categories, categoryId]);
+
+  useEffect(() => {
+    if (!editId || !state) return;
+    const e = state.expenses.find((x) => x.id === editId);
+    if (e) {
+      setAmount(String(e.amount));
+      setCategoryId(e.categoryId);
+      setDescription(e.description ?? '');
+      setDateStr(e.date);
+      setTag(e.tag ?? 'none');
+    }
+  }, [editId, state]);
+
+  const onSave = useCallback(async () => {
+    const n = parseFloat(amount.replace(/,/g, ''));
+    if (Number.isNaN(n) || n < 0) return;
+    const tagVal = tag === 'none' ? null : tag;
+    if (editId) {
+      await updateExpense(editId, {
+        amount: n,
+        categoryId,
+        description: description.trim() || undefined,
+        date: dateStr,
+        tag: tagVal,
+      });
+    } else {
+      await addExpense({
+        amount: n,
+        categoryId,
+        description: description.trim() || undefined,
+        date: dateStr,
+        tag: tagVal,
+      });
+    }
+    await refresh();
+    router.back();
+  }, [amount, categoryId, description, dateStr, tag, editId, addExpense, updateExpense, refresh, router]);
+
+  const onDelete = useCallback(async () => {
+    if (!editId) return;
+    await deleteExpense(editId);
+    await refresh();
+    router.back();
+  }, [editId, deleteExpense, refresh, router]);
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.iconBtn}>
+            <MaterialIcons name="close" size={26} color={colors.text} />
+          </Pressable>
+          <Text style={styles.title}>{editId ? 'Edit expense' : 'Add expense'}</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={styles.label}>Amount</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="0.00"
+            placeholderTextColor={colors.textMuted}
+            keyboardType="decimal-pad"
+            value={amount}
+            onChangeText={setAmount}
+          />
+
+          <Text style={styles.label}>Category</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
+            <View style={styles.chips}>
+              {categories.map((c) => {
+                const selected = c.id === categoryId;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setCategoryId(c.id)}
+                    style={[
+                      styles.chip,
+                      selected && { borderColor: ACCENT, backgroundColor: `${ACCENT}22` },
+                    ]}
+                  >
+                    <Text style={[styles.chipText, selected && { color: ACCENT }]}>{c.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+
+          <Text style={styles.label}>Description (optional)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="What was it?"
+            placeholderTextColor={colors.textMuted}
+            value={description}
+            onChangeText={setDescription}
+          />
+
+          <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={getTodayDateStr()}
+            placeholderTextColor={colors.textMuted}
+            value={dateStr}
+            onChangeText={setDateStr}
+            autoCapitalize="none"
+          />
+
+          <Text style={styles.label}>Tag</Text>
+          <View style={styles.chips}>
+            {TAGS.map((t) => {
+              const selected = tag === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setTag(t.id)}
+                  style={[
+                    styles.chip,
+                    selected && { borderColor: ACCENT, backgroundColor: `${ACCENT}22` },
+                  ]}
+                >
+                  <Text style={[styles.chipText, selected && { color: ACCENT }]}>{t.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <PrimaryButton
+            title={editId ? 'Save changes' : 'Log expense'}
+            onPress={onSave}
+            style={{ ...styles.saveBtn, backgroundColor: ACCENT }}
+          />
+
+          {editId ? (
+            <Pressable onPress={onDelete} style={styles.deleteBtn}>
+              <Text style={styles.deleteText}>Delete entry</Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  iconBtn: { padding: spacing.sm },
+  headerSpacer: { width: 40 },
+  title: { ...typography.h3, color: colors.text },
+  scroll: { flex: 1 },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  label: { ...typography.captionStrong, color: colors.textMuted, marginBottom: spacing.xs, marginTop: spacing.md },
+  input: {
+    backgroundColor: colors.card,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    color: colors.text,
+    ...typography.body,
+  },
+  chipsScroll: { marginBottom: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipText: { ...typography.captionStrong, color: colors.textSecondary },
+  saveBtn: { marginTop: spacing.xl },
+  deleteBtn: { marginTop: spacing.lg, alignItems: 'center', padding: spacing.md },
+  deleteText: { ...typography.body, color: colors.error },
+});

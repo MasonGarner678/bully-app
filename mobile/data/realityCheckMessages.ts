@@ -64,7 +64,7 @@ const FINANCE_LOW: string[] = [
   "The numbers don't care about your mood.",
 ];
 
-/** Student — must include the 4 required lines plus extras */
+/** Student — sarcastic, motivating, short. Rotates daily. */
 const STUDENT_GOOD: string[] = [
   "Your GPA is watching. And smiling.",
   "TikTok will still exist after you study.",
@@ -73,6 +73,8 @@ const STUDENT_GOOD: string[] = [
   "You showed up. The grade curve noticed.",
   "Notes today, peace of mind later.",
   "One chapter at a time. You're doing it.",
+  "Focus now. Flex later.",
+  "Grades first. Excuses later.",
 ];
 
 const STUDENT_AVERAGE: string[] = [
@@ -82,6 +84,10 @@ const STUDENT_AVERAGE: string[] = [
   "Future you would really appreciate some notes.",
   "Half the battle is opening the book. You're halfway there.",
   "Cramming is not a personality trait. Yet.",
+  "You're not tired. You're scrolling.",
+  "Your future self is judging you.",
+  "Focus now. Flex later.",
+  "Grades first. Excuses later.",
 ];
 
 const STUDENT_LOW: string[] = [
@@ -92,6 +98,10 @@ const STUDENT_LOW: string[] = [
   "The syllabus doesn't care about your vibe.",
   "Netflix will still be there. The deadline won't wait.",
   "Your professor isn't going to move the due date. Probably.",
+  "You're not tired. You're scrolling.",
+  "Your future self is judging you.",
+  "Focus now. Flex later.",
+  "Grades first. Excuses later.",
 ];
 
 const GYM_POOLS: Record<ProgressType, string[]> = {

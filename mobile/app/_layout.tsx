@@ -35,6 +35,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="onboarding" options={{ presentation: 'card' }} />
           <Stack.Screen name="modes" options={{ presentation: 'card' }} />
+          <Stack.Screen name="finance" options={{ headerShown: false }} />
+          <Stack.Screen name="daily-check-in" options={{ presentation: 'modal', animation: 'fade' }} />
         </Stack>
         <StatusBar style="light" />
       </ThemeProvider>

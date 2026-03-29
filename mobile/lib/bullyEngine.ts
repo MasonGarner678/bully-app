@@ -28,6 +28,10 @@ export interface BullyEngineInput {
   totalTasksToday: number;
   /** Optional: did they improve from yesterday (e.g. higher completion)? */
   improvedFromYesterday?: boolean;
+  /** Global daily check-in completed (cross-mode accountability). */
+  checkedInToday?: boolean;
+  /** Cross-mode discipline score 0–100; sharpens copy when check-in missed. */
+  disciplineScore?: number;
 }
 
 export interface BullyEngineOutput {
@@ -187,6 +191,28 @@ function getCategory(input: BullyEngineInput): BullyMessageCategory {
   return 'neutral';
 }
 
+/** Missed check-in + weak execution: slightly sharper feedback (still fair, not naggy). */
+function adjustCategoryForDiscipline(
+  category: BullyMessageCategory,
+  input: BullyEngineInput
+): BullyMessageCategory {
+  if (input.checkedInToday !== false) return category;
+  const score = input.disciplineScore;
+  const { totalTasksToday, missedTasksToday } = input;
+  if (totalTasksToday > 0 && missedTasksToday > 0) {
+    if (category === 'praise') return 'neutral';
+    if (category === 'neutral') return 'disappointed';
+  }
+  if (score !== undefined && score < 40) {
+    if (category === 'praise') return 'neutral';
+    if (category === 'neutral') return 'disappointed';
+    if (category === 'disappointed' && totalTasksToday > 0 && missedTasksToday >= totalTasksToday) {
+      return 'ruthless';
+    }
+  }
+  return category;
+}
+
 /** Map engine category to progress type for witty mode-specific messages */
 function categoryToProgressType(category: BullyMessageCategory): ProgressType {
   if (category === 'praise') return 'good';
@@ -201,7 +227,7 @@ function categoryToProgressType(category: BullyMessageCategory): ProgressType {
  * Deterministic given the same input only if you need it to be (we use random pick for variety).
  */
 export function generateBullyMessage(input: BullyEngineInput): BullyEngineOutput {
-  const category = getCategory(input);
+  const category = adjustCategoryForDiscipline(getCategory(input), input);
   const progressType = categoryToProgressType(category);
 
   // Prefer witty mode-specific pools for gym, money, school
@@ -243,6 +269,8 @@ export function getBullyMessageForDay(params: {
   completedToday: number;
   totalToday: number;
   improvedFromYesterday?: boolean;
+  checkedInToday?: boolean;
+  disciplineScore?: number;
 }): BullyEngineOutput {
   const total = params.totalToday;
   const completed = params.completedToday;
@@ -257,5 +285,7 @@ export function getBullyMessageForDay(params: {
     missedTasksToday: missed,
     totalTasksToday: total,
     improvedFromYesterday: params.improvedFromYesterday,
+    checkedInToday: params.checkedInToday,
+    disciplineScore: params.disciplineScore,
   });
 }

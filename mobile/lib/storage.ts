@@ -18,6 +18,14 @@ export const STORAGE_KEYS = {
   tasksPrefix: `${KEY_PREFIX}tasks_`,
   /** Streak stats (current, longest, lastCompletedDate). */
   streak: `${KEY_PREFIX}streak`,
+  /** Study sessions per date: { [YYYY-MM-DD]: { sessions: number, lastMethodId?: string } }. */
+  studySessions: `${KEY_PREFIX}studySessions`,
+  /** Student deadlines: array of { id, title, dateStr, note? }. */
+  deadlines: `${KEY_PREFIX}deadlines`,
+  /** Finance Mode: budget, manual transactions, finance streak (local; Supabase-ready shape). */
+  financeState: `${KEY_PREFIX}financeStateV1`,
+  /** Cross-mode discipline: check-ins, gym session outcomes, cached daily scores. */
+  disciplineState: `${KEY_PREFIX}disciplineStateV1`,
 } as const;
 
 export type BullyIntensity = 'light' | 'medium' | 'ruthless';

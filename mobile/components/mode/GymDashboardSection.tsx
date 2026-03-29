@@ -26,7 +26,7 @@ interface GymDashboardSectionProps {
   activeWorkoutSession: GymWorkout | null;
   sessionExerciseCompleted: boolean[];
   onToggleSessionExercise: (index: number) => void;
-  onCloseSession: () => void;
+  onCloseSession: (outcome: 'completed' | 'abandoned') => void;
   customWorkout: GymWorkout;
   onCustomWorkoutChange: (workout: GymWorkout) => void;
   editingWorkoutId: string | null;
@@ -391,7 +391,19 @@ export function GymDashboardSection({
         <View style={styles.sessionCard}>
           <View style={styles.sessionHeader}>
             <Text style={styles.sessionTitle}>{activeWorkoutSession.name}</Text>
-            <Pressable onPress={onCloseSession} hitSlop={12}>
+            <Pressable
+              onPress={() => {
+                Alert.alert(
+                  'Leave workout?',
+                  'Closing without finishing counts as quitting.',
+                  [
+                    { text: 'Stay', style: 'cancel' },
+                    { text: 'Leave', style: 'destructive', onPress: () => onCloseSession('abandoned') },
+                  ]
+                );
+              }}
+              hitSlop={12}
+            >
               <MaterialIcons name="close" size={20} color={colors.textSecondary} />
             </Pressable>
           </View>
@@ -455,7 +467,7 @@ export function GymDashboardSection({
                 activeWorkoutSession.exercises.length > 0 &&
                 sessionExerciseCompleted.length === activeWorkoutSession.exercises.length &&
                 sessionExerciseCompleted.every(Boolean)
-                  ? onCloseSession
+                  ? () => onCloseSession('completed')
                   : undefined
               }
               disabled={
@@ -474,7 +486,7 @@ export function GymDashboardSection({
                   'Your muscles noticed.',
                   [
                     { text: 'Cancel', style: 'cancel' },
-                    { text: 'Give up', style: 'destructive', onPress: onCloseSession },
+                    { text: 'Give up', style: 'destructive', onPress: () => onCloseSession('abandoned') },
                   ]
                 );
               }}

@@ -15,7 +15,7 @@ export function getHeroGradientColors(modeId: ModeId | null | undefined): [strin
     case 'money':
       return ['#0d1f0d', PAGE_BACKGROUND]; // dark green fade
     case 'school':
-      return ['#0f1525', PAGE_BACKGROUND]; // dark blue fade
+      return ['#0f1a2e', PAGE_BACKGROUND]; // electric blue tint, dark base
     default:
       return ['#141014', PAGE_BACKGROUND];
   }

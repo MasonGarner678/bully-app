@@ -48,9 +48,9 @@ export const MODES: Mode[] = [
     shortDescription: 'Study & productivity',
     description: 'Get the grades. Put in the hours. No cramming excuses.',
     icon: 'school',
-    color: '#3b82f6',
-    primaryColor: '#1E3A8A',
-    secondaryColor: '#3B82F6',
+    color: '#60A5FA',
+    primaryColor: '#60A5FA',
+    secondaryColor: '#93C5FD',
     sampleGoals: ['2 hours deep work', 'Complete assignment', 'Review notes'],
   },
   {
