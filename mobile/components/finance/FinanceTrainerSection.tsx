@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -10,11 +10,30 @@ import { FinanceInsightsCard } from '@/components/finance/FinanceInsightsCard';
 import { FinanceWhyMattersRow } from '@/components/finance/FinanceWhyMattersRow';
 import { FinanceTransactionRow } from '@/components/finance/FinanceTransactionRow';
 import { BankOptionalCard } from '@/components/finance/BankOptionalCard';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 import { theme } from '@/lib/theme';
 import { darkPalette } from '@/lib/appearancePalette';
 import type { AppearancePalette } from '@/lib/appearancePalette';
 
-const { colors, spacing, borderRadius, typography } = theme;
+const { spacing, typography, borderRadius } = theme;
+
+function ModeAccentListShell({
+  palette,
+  accentColor,
+  isDark,
+  children,
+}: {
+  palette: AppearancePalette;
+  accentColor: string;
+  isDark: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark}>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs }}>{children}</View>
+    </ModeAccentCard>
+  );
+}
 
 function money(n: number): string {
   return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -24,6 +43,7 @@ interface FinanceTrainerSectionProps {
   accentColor: string;
   showBankCard?: boolean;
   palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
 /**
@@ -33,6 +53,7 @@ export function FinanceTrainerSection({
   accentColor,
   showBankCard = true,
   palette = darkPalette,
+  isDark = true,
 }: FinanceTrainerSectionProps) {
   const router = useRouter();
   const {
@@ -80,6 +101,8 @@ export function FinanceTrainerSection({
         percentUsed={derived.percentUsed}
         accentColor={accentColor}
         animateKey={animateKey}
+        palette={palette}
+        isDark={isDark}
         onSaveMonthlyBudget={async (n) => {
           await setMonthlyBudget(n);
           await refresh();
@@ -97,18 +120,54 @@ export function FinanceTrainerSection({
         </Text>
       </Text>
 
+      <Pressable
+        onPress={() => router.push('/finance/shopping-list' as never)}
+        style={({ pressed }) => [
+          styles.shoppingEntry,
+          {
+            backgroundColor: palette.card,
+            borderColor: palette.border,
+          },
+          pressed && { opacity: 0.92 },
+        ]}
+      >
+        <View style={[styles.shoppingIconWrap, { backgroundColor: `${accentColor}22` }]}>
+          <MaterialIcons name="shopping-cart" size={22} color={accentColor} />
+        </View>
+        <View style={styles.shoppingEntryText}>
+          <Text style={[styles.shoppingEntryTitle, { color: palette.text }]}>Shopping list</Text>
+          <Text style={[styles.shoppingEntrySub, { color: palette.textSecondary }]}>
+            Plan needs vs wants before you spend
+          </Text>
+        </View>
+        <MaterialIcons name="chevron-right" size={22} color={accentColor} />
+      </Pressable>
+
       <FinanceTrainerQuickActions
         accentColor={accentColor}
         palette={palette}
+        isDark={isDark}
         onAddExpense={() => router.push('/finance/add-expense' as never)}
         onAddIncome={() => router.push('/finance/add-income' as never)}
         secondary={[
           { key: 'in', label: 'Check In', icon: 'how-to-reg', onPress: () => router.push('/finance/check-in' as never) },
           { key: 'goals', label: 'Goals', icon: 'flag', onPress: () => router.push('/finance/budget' as never) },
+          {
+            key: 'shop',
+            label: 'List',
+            icon: 'shopping-bag',
+            onPress: () => router.push('/finance/shopping-list' as never),
+          },
         ]}
       />
 
-      <FinanceInsightsCard lines={insights.lines} accentColor={accentColor} animateKey={insightKey} />
+      <FinanceInsightsCard
+        lines={insights.lines}
+        accentColor={accentColor}
+        animateKey={insightKey}
+        palette={palette}
+        isDark={isDark}
+      />
 
       <FinanceWhyMattersRow
         accentColor={accentColor}
@@ -116,10 +175,12 @@ export function FinanceTrainerSection({
         value={insights.whyMattersValue}
         subLabel={disc > 0 ? 'Wants & impulses (month)' : undefined}
         subValue={disc > 0 ? money(disc) : undefined}
+        palette={palette}
+        isDark={isDark}
       />
 
       <Text style={[styles.sectionLabel, { color: accentColor }]}>RECENT</Text>
-      <View style={[styles.listCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+      <ModeAccentListShell palette={palette} accentColor={accentColor} isDark={isDark}>
         {recent.length === 0 ? (
           <Text style={[styles.empty, { color: palette.textSecondary }]}>
             No expenses yet. Log one while it still hurts.
@@ -133,6 +194,7 @@ export function FinanceTrainerSection({
               title={e.description ?? categoryName(e.categoryId)}
               dateStr={e.date}
               tag={e.tag}
+              palette={palette}
               onPress={() =>
                 router.push(`/finance/add-expense?id=${encodeURIComponent(e.id)}` as never)
               }
@@ -147,11 +209,11 @@ export function FinanceTrainerSection({
           <Text style={[styles.seeAllText, { color: accentColor }]}>Full history</Text>
           <MaterialIcons name="chevron-right" size={20} color={accentColor} />
         </Pressable>
-      </View>
+      </ModeAccentListShell>
 
       {showBankCard ? (
         <View style={styles.bankBottom}>
-          <BankOptionalCard accentColor={accentColor} />
+          <BankOptionalCard accentColor={accentColor} palette={palette} isDark={isDark} />
         </View>
       ) : null}
     </View>
@@ -170,13 +232,26 @@ const styles = StyleSheet.create({
   },
   incomeNote: { ...typography.caption },
   incomeStrong: { ...typography.captionStrong },
-  sectionLabel: { ...typography.label },
-  listCard: {
+  shoppingEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
     borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
     borderWidth: 1,
   },
+  shoppingIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shoppingEntryText: { flex: 1, minWidth: 0 },
+  shoppingEntryTitle: { ...typography.bodyStrong },
+  shoppingEntrySub: { ...typography.caption, marginTop: 2 },
+  sectionLabel: { ...typography.label },
   empty: {
     ...typography.body,
     paddingVertical: spacing.xl,

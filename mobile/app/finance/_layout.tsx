@@ -15,6 +15,7 @@ export default function FinanceLayout() {
       <Stack.Screen name="budget" />
       <Stack.Screen name="transactions" />
       <Stack.Screen name="check-in" options={{ presentation: 'modal', animation: 'fade' }} />
+      <Stack.Screen name="shopping-list" />
     </Stack>
   );
 }

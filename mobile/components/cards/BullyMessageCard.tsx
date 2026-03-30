@@ -1,5 +1,7 @@
 import { View, Text, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -9,6 +11,8 @@ interface BullyMessageCardProps {
   surfaceColor?: string;
   textColor?: string;
   style?: ViewStyle;
+  palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
 export function BullyMessageCard({
@@ -17,8 +21,23 @@ export function BullyMessageCard({
   surfaceColor,
   textColor,
   style,
+  palette,
+  isDark,
 }: BullyMessageCardProps) {
   const borderColor = accentColor ?? colors.accent;
+  const msgColor = textColor ?? colors.text;
+
+  if (palette != null && isDark != null) {
+    return (
+      <ModeAccentCard palette={palette} accentColor={borderColor} isDark={isDark} style={style}>
+        <View style={styles.padFrameless}>
+          <Text style={[styles.label, { color: borderColor }]}>TODAY&apos;S REALITY CHECK</Text>
+          <Text style={[styles.message, { color: msgColor }]}>{message}</Text>
+        </View>
+      </ModeAccentCard>
+    );
+  }
+
   return (
     <View
       style={[
@@ -27,8 +46,8 @@ export function BullyMessageCard({
         style,
       ]}
     >
-      <Text style={[styles.label, { color: borderColor }]}>TODAY'S REALITY CHECK</Text>
-      <Text style={[styles.message, { color: textColor ?? colors.text }]}>{message}</Text>
+      <Text style={[styles.label, { color: borderColor }]}>TODAY&apos;S REALITY CHECK</Text>
+      <Text style={[styles.message, { color: msgColor }]}>{message}</Text>
     </View>
   );
 }
@@ -40,6 +59,9 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderLeftWidth: 5,
     ...cardShadow,
+  },
+  padFrameless: {
+    padding: spacing.lg,
   },
   label: {
     ...typography.label,

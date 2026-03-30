@@ -2,8 +2,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import { theme } from '@/lib/theme';
 import { darkPalette } from '@/lib/appearancePalette';
 import type { AppearancePalette } from '@/lib/appearancePalette';
+import { getCardShadow } from '@/lib/cardElevation';
 
-const { spacing, typography, borderRadius, cardShadow } = theme;
+const { spacing, typography, borderRadius } = theme;
 
 const ROW_HEIGHT = 76;
 const TRACK_WIDTH = 10;
@@ -12,12 +13,19 @@ type Props = {
   series: { dateStr: string; score: number | null }[];
   accentColor: string;
   palette?: AppearancePalette;
+  isDark?: boolean;
 };
 
-export function DisciplineScoreWeekBars({ series, accentColor, palette }: Props) {
+export function DisciplineScoreWeekBars({ series, accentColor, palette, isDark = true }: Props) {
   const p = palette ?? darkPalette;
   return (
-    <View style={[styles.wrap, { backgroundColor: p.card, borderColor: p.border }]}>
+    <View
+      style={[
+        styles.wrap,
+        { backgroundColor: p.card, borderColor: p.border },
+        getCardShadow(isDark),
+      ]}
+    >
       <Text style={[styles.label, { color: p.textMuted }]}>DISCIPLINE · LAST 7 DAYS</Text>
       <View style={styles.row}>
         {series.map(({ dateStr, score }) => {
@@ -51,7 +59,6 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    ...cardShadow,
   },
   label: {
     ...typography.label,

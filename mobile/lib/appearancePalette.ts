@@ -36,16 +36,16 @@ export const darkPalette: AppearancePalette = {
   tabInactive: '#52525b',
 };
 
-/** Default: soft off-white shell */
+/** Default: warm off-white shell, crisp white cards */
 export const lightPalette: AppearancePalette = {
-  background: '#f4f4f5',
-  surface: '#fafafa',
+  background: '#efeff1',
+  surface: '#f4f4f6',
   surfaceElevated: '#ffffff',
   card: '#ffffff',
   text: '#18181b',
   textSecondary: '#52525b',
   textMuted: '#71717a',
-  border: '#e4e4e7',
+  border: '#e2e2e7',
   borderLight: '#d4d4d8',
   tabBar: '#fafafa',
   tabBarBorder: '#e4e4e7',

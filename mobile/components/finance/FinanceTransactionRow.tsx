@@ -1,6 +1,8 @@
 import { View, Text, Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { darkPalette } from '@/lib/appearancePalette';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -13,6 +15,7 @@ export interface FinanceTransactionRowProps {
   onPress?: () => void;
   onSwipeDelete?: () => void;
   style?: ViewStyle;
+  palette?: AppearancePalette;
 }
 
 function money(n: number): string {
@@ -42,27 +45,40 @@ function RowInner({
   tag,
   onPress,
   style,
+  palette: paletteProp,
 }: Omit<FinanceTransactionRowProps, 'onSwipeDelete'>) {
+  const p = paletteProp ?? darkPalette;
+  const tagMuted = p.border;
+
   const body = (
-    <View style={[styles.row, style]}>
+    <View
+      style={[
+        styles.row,
+        {
+          borderBottomColor: p.border,
+          backgroundColor: 'transparent',
+        },
+        style,
+      ]}
+    >
       <View style={styles.tagCol}>
         {tag ? (
           <View style={[styles.dot, { backgroundColor: tagDotColor(tag) }]} />
         ) : (
-          <View style={styles.dotMuted} />
+          <View style={[styles.dotMuted, { backgroundColor: tagMuted }]} />
         )}
       </View>
       <View style={styles.left}>
-        <Text style={styles.amount}>{money(amount)}</Text>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={[styles.amount, { color: p.text }]}>{money(amount)}</Text>
+        <Text style={[styles.title, { color: p.textSecondary }]} numberOfLines={1}>
           {title || categoryLabel}
         </Text>
-        <Text style={styles.meta}>
+        <Text style={[styles.meta, { color: p.textMuted }]}>
           {categoryLabel}
           {tag ? ` · ${tag}` : ''}
         </Text>
       </View>
-      <Text style={styles.date}>{formatDate(dateStr)}</Text>
+      <Text style={[styles.date, { color: p.textMuted }]}>{formatDate(dateStr)}</Text>
     </View>
   );
 
@@ -86,7 +102,9 @@ export function FinanceTransactionRow({
   onPress,
   onSwipeDelete,
   style,
+  palette,
 }: FinanceTransactionRowProps) {
+  const p = palette ?? darkPalette;
   if (onSwipeDelete) {
     return (
       <Swipeable
@@ -105,6 +123,7 @@ export function FinanceTransactionRow({
           tag={tag}
           onPress={onPress}
           style={style}
+          palette={p}
         />
       </Swipeable>
     );
@@ -119,6 +138,7 @@ export function FinanceTransactionRow({
       tag={tag}
       onPress={onPress}
       style={style}
+      palette={p}
     />
   );
 }
@@ -131,8 +151,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     minHeight: 52,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.card,
   },
   pressed: { opacity: 0.85 },
   tagCol: {
@@ -150,13 +168,12 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.surface,
   },
   left: { flex: 1, marginRight: spacing.md },
-  amount: { ...typography.bodyStrong, color: colors.text },
-  title: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  meta: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
-  date: { ...typography.captionStrong, color: colors.textMuted },
+  amount: { ...typography.bodyStrong },
+  title: { ...typography.caption, marginTop: 2 },
+  meta: { ...typography.caption, marginTop: 2 },
+  date: { ...typography.captionStrong },
   deleteAction: {
     backgroundColor: colors.error,
     justifyContent: 'center',

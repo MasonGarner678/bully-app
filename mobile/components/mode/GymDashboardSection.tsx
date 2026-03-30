@@ -12,11 +12,16 @@ import {
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
 import type { GymWorkout, GymWorkoutCategory, GymExercise } from '@/data/gymWorkouts';
+import { darkPalette } from '@/lib/appearancePalette';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { getCardShadow } from '@/lib/cardElevation';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { spacing, borderRadius, typography } = theme;
 
 interface GymDashboardSectionProps {
   accentColor: string;
+  palette?: AppearancePalette;
+  isDark?: boolean;
   selectedCategory: GymWorkoutCategory;
   onSelectCategory: (category: GymWorkoutCategory) => void;
   workoutsForCategory: GymWorkout[];
@@ -36,6 +41,7 @@ interface GymDashboardSectionProps {
   onSaveEditedWorkout: (workoutId: string, workout: GymWorkout) => void;
   onResetWorkout: (workoutId: string) => void;
   getDefaultWorkout: (id: string | null) => GymWorkout | null;
+  onOpenExerciseSearch?: () => void;
 }
 
 const CATEGORY_LABELS: { id: GymWorkoutCategory; label: string }[] = [
@@ -65,11 +71,14 @@ function CustomWorkoutBuilder({
   workout,
   onChange,
   accentColor,
+  palette,
 }: {
   workout: GymWorkout;
   onChange: (w: GymWorkout) => void;
   accentColor: string;
+  palette: AppearancePalette;
 }) {
+  const textMuted = palette.textMuted;
   const addEmpty = () => {
     onChange(addExerciseToWorkout(workout, { name: 'New exercise', sets: 3, reps: 10 }));
   };
@@ -78,35 +87,48 @@ function CustomWorkoutBuilder({
       {workout.exercises.map((ex, i) => (
         <View key={`${i}-${ex.name}`} style={styles.customExerciseRow}>
           <TextInput
-            style={[styles.customInput, { borderColor: accentColor }]}
+            style={[
+              styles.customInput,
+              {
+                borderColor: accentColor,
+                color: palette.text,
+                backgroundColor: palette.surface,
+              },
+            ]}
             value={ex.name}
             onChangeText={(name) =>
               onChange(updateExerciseAt(workout, i, { ...ex, name }))
             }
             placeholder="Exercise"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={textMuted}
           />
           <TextInput
-            style={[styles.customInputSmall, { borderColor: accentColor }]}
+            style={[
+              styles.customInputSmall,
+              { borderColor: accentColor, color: palette.text, backgroundColor: palette.surface },
+            ]}
             value={String(ex.sets)}
             onChangeText={(t) =>
               onChange(updateExerciseAt(workout, i, { ...ex, sets: parseInt(t, 10) || 0 }))
             }
             keyboardType="numeric"
             placeholder="Sets"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={textMuted}
           />
           <TextInput
-            style={[styles.customInputSmall, { borderColor: accentColor }]}
+            style={[
+              styles.customInputSmall,
+              { borderColor: accentColor, color: palette.text, backgroundColor: palette.surface },
+            ]}
             value={String(ex.reps)}
             onChangeText={(t) =>
               onChange(updateExerciseAt(workout, i, { ...ex, reps: t || 0 }))
             }
             placeholder="Reps"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={textMuted}
           />
           <Pressable onPress={() => onChange(removeExerciseAt(workout, i))} hitSlop={8}>
-            <MaterialIcons name="delete-outline" size={20} color={colors.textMuted} />
+            <MaterialIcons name="delete-outline" size={20} color={textMuted} />
           </Pressable>
         </View>
       ))}
@@ -128,6 +150,7 @@ function EditWorkoutModal({
   onClose,
   accentColor,
   getDefault,
+  palette,
 }: {
   workout: GymWorkout;
   onSave: (w: GymWorkout) => void;
@@ -135,6 +158,7 @@ function EditWorkoutModal({
   onClose: () => void;
   accentColor: string;
   getDefault: () => GymWorkout | null;
+  palette: AppearancePalette;
 }) {
   const [editing, setEditing] = useState<GymWorkout>(workout);
   useEffect(() => {
@@ -156,43 +180,69 @@ function EditWorkoutModal({
     <Modal visible transparent animationType="fade">
       <View style={styles.modalBackdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.modalContent}>
+        <View
+          style={[
+            styles.modalContent,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
+        >
           <View style={styles.modalInner}>
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Edit workout</Text>
+                <Text style={[styles.modalTitle, { color: palette.text }]}>Edit workout</Text>
                 <Pressable onPress={onClose} hitSlop={12}>
-                  <MaterialIcons name="close" size={24} color={colors.text} />
+                  <MaterialIcons name="close" size={24} color={palette.text} />
                 </Pressable>
               </View>
               <ScrollView style={styles.modalScroll}>
                 {editing.exercises.map((ex, i) => (
                   <View key={`${i}-${ex.name}`} style={styles.customExerciseRow}>
                     <TextInput
-                      style={[styles.customInput, { borderColor: accentColor }]}
+                      style={[
+                        styles.customInput,
+                        {
+                          borderColor: accentColor,
+                          color: palette.text,
+                          backgroundColor: palette.surface,
+                        },
+                      ]}
                       value={ex.name}
                       onChangeText={(name) => updateAt(i, { ...ex, name })}
                       placeholder="Exercise"
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={palette.textMuted}
                     />
                     <TextInput
-                      style={[styles.customInputSmall, { borderColor: accentColor }]}
+                      style={[
+                        styles.customInputSmall,
+                        {
+                          borderColor: accentColor,
+                          color: palette.text,
+                          backgroundColor: palette.surface,
+                        },
+                      ]}
                       value={String(ex.sets)}
                       onChangeText={(t) =>
                         updateAt(i, { ...ex, sets: parseInt(t, 10) || 0 })
                       }
                       keyboardType="numeric"
                       placeholder="Sets"
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={palette.textMuted}
                     />
                     <TextInput
-                      style={[styles.customInputSmall, { borderColor: accentColor }]}
+                      style={[
+                        styles.customInputSmall,
+                        {
+                          borderColor: accentColor,
+                          color: palette.text,
+                          backgroundColor: palette.surface,
+                        },
+                      ]}
                       value={String(ex.reps)}
                       onChangeText={(t) => updateAt(i, { ...ex, reps: t || 0 })}
                       placeholder="Reps"
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={palette.textMuted}
                     />
                     <Pressable onPress={() => removeAt(i)} hitSlop={8}>
-                      <MaterialIcons name="delete-outline" size={20} color={colors.textMuted} />
+                      <MaterialIcons name="delete-outline" size={20} color={palette.textMuted} />
                     </Pressable>
                   </View>
                 ))}
@@ -237,6 +287,8 @@ function EditWorkoutModal({
 
 export function GymDashboardSection({
   accentColor,
+  palette: paletteProp,
+  isDark: isDarkProp,
   selectedCategory,
   onSelectCategory,
   workoutsForCategory,
@@ -256,12 +308,29 @@ export function GymDashboardSection({
   onSaveEditedWorkout,
   onResetWorkout,
   getDefaultWorkout,
+  onOpenExerciseSearch,
 }: GymDashboardSectionProps) {
+  const p = paletteProp ?? darkPalette;
+  const isDark = isDarkProp ?? true;
+  const lift = getCardShadow(isDark);
+  const onAccentIcon = '#fafafa';
   const isCustom = selectedCategory === 'custom';
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.sectionTitle, { color: accentColor }]}>Suggested workouts</Text>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={[styles.sectionTitle, { color: accentColor }]}>Suggested workouts</Text>
+        {onOpenExerciseSearch ? (
+          <Pressable
+            onPress={onOpenExerciseSearch}
+            hitSlop={12}
+            accessibilityLabel="Search exercise library"
+            style={styles.sectionSearchBtn}
+          >
+            <MaterialIcons name="search" size={22} color={accentColor} />
+          </Pressable>
+        ) : null}
+      </View>
 
       <ScrollView
         horizontal
@@ -276,12 +345,15 @@ export function GymDashboardSection({
               onPress={() => onSelectCategory(cat.id)}
               style={[
                 styles.categoryChip,
+                { borderColor: p.border, backgroundColor: p.card },
+                lift,
                 active && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
               ]}
             >
               <Text
                 style={[
                   styles.categoryChipLabel,
+                  { color: p.textSecondary },
                   active && { color: accentColor },
                 ]}
               >
@@ -306,11 +378,13 @@ export function GymDashboardSection({
                 onPress={() => onSelectWorkout(workout.id)}
                 style={[
                   styles.workoutCard,
-                  active && { borderColor: accentColor, backgroundColor: colors.surfaceElevated },
+                  { backgroundColor: p.card, borderColor: p.border },
+                  lift,
+                  active && { borderColor: accentColor, backgroundColor: p.surfaceElevated },
                 ]}
               >
-                <Text style={styles.workoutName}>{workout.name}</Text>
-                <Text style={styles.workoutFocus} numberOfLines={2}>
+                <Text style={[styles.workoutName, { color: p.text }]}>{workout.name}</Text>
+                <Text style={[styles.workoutFocus, { color: p.textSecondary }]} numberOfLines={2}>
                   {workout.focus}
                 </Text>
               </Pressable>
@@ -319,20 +393,33 @@ export function GymDashboardSection({
         </ScrollView>
       )}
 
-      <View style={styles.plannerCard}>
+      <View
+        style={[
+          styles.plannerCard,
+          { backgroundColor: p.card, borderColor: p.border },
+          lift,
+        ]}
+      >
         <View style={styles.plannerHeader}>
           <View style={styles.plannerTitleRow}>
-            <Text style={styles.plannerTitle}>
+            <Text style={[styles.plannerTitle, { color: p.text }]}>
               {selectedWorkout ? selectedWorkout.name : 'Workout planner'}
             </Text>
-            {selectedWorkout && selectedWorkout.category !== 'custom' && (
-              <Pressable onPress={() => onOpenEdit(selectedWorkout.id)} hitSlop={12}>
-                <MaterialIcons name="edit" size={20} color={accentColor} />
-              </Pressable>
-            )}
+            <View style={styles.plannerTitleActions}>
+              {onOpenExerciseSearch ? (
+                <Pressable onPress={onOpenExerciseSearch} hitSlop={12} accessibilityLabel="Search exercise library">
+                  <MaterialIcons name="search" size={20} color={accentColor} />
+                </Pressable>
+              ) : null}
+              {selectedWorkout && selectedWorkout.category !== 'custom' && (
+                <Pressable onPress={() => onOpenEdit(selectedWorkout.id)} hitSlop={12}>
+                  <MaterialIcons name="edit" size={20} color={accentColor} />
+                </Pressable>
+              )}
+            </View>
           </View>
           {selectedWorkout && (
-            <Text style={styles.plannerSubtitle} numberOfLines={2}>
+            <Text style={[styles.plannerSubtitle, { color: p.textSecondary }]} numberOfLines={2}>
               {selectedWorkout.focus}
             </Text>
           )}
@@ -343,13 +430,14 @@ export function GymDashboardSection({
             workout={customWorkout}
             onChange={onCustomWorkoutChange}
             accentColor={accentColor}
+            palette={p}
           />
         ) : selectedWorkout ? (
           <View style={styles.exerciseList}>
             {selectedWorkout.exercises.map((ex) => (
               <View key={ex.name} style={styles.exerciseRow}>
-                <Text style={styles.exerciseName}>{ex.name}</Text>
-                <Text style={styles.exerciseMeta}>
+                <Text style={[styles.exerciseName, { color: p.text }]}>{ex.name}</Text>
+                <Text style={[styles.exerciseMeta, { color: p.textSecondary }]}>
                   {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
                 </Text>
               </View>
@@ -361,16 +449,16 @@ export function GymDashboardSection({
             style={[styles.primaryBtn, { backgroundColor: accentColor }]}
             onPress={onStartWorkout}
           >
-            <MaterialIcons name="play-arrow" size={18} color={colors.text} />
+            <MaterialIcons name="play-arrow" size={18} color={onAccentIcon} />
             <Text style={styles.primaryBtnLabel}>Start workout</Text>
           </Pressable>
           <Pressable style={styles.secondaryBtn}>
-            <MaterialIcons name="edit" size={16} color={colors.textSecondary} />
-            <Text style={styles.secondaryBtnLabel}>Log exercises</Text>
+            <MaterialIcons name="edit" size={16} color={p.textSecondary} />
+            <Text style={[styles.secondaryBtnLabel, { color: p.textSecondary }]}>Log exercises</Text>
           </Pressable>
           <Pressable style={styles.secondaryBtn}>
-            <MaterialIcons name="checklist" size={16} color={colors.textSecondary} />
-            <Text style={styles.secondaryBtnLabel}>Track sets</Text>
+            <MaterialIcons name="checklist" size={16} color={p.textSecondary} />
+            <Text style={[styles.secondaryBtnLabel, { color: p.textSecondary }]}>Track sets</Text>
           </Pressable>
         </View>
       </View>
@@ -383,14 +471,21 @@ export function GymDashboardSection({
           onClose={onCloseEdit}
           accentColor={accentColor}
           getDefault={() => getDefaultWorkout(editingWorkoutId)}
+          palette={p}
         />
       )}
 
       {/* Workout session panel: directly below planner, same section */}
       {activeWorkoutSession && (
-        <View style={styles.sessionCard}>
+        <View
+          style={[
+            styles.sessionCard,
+            { backgroundColor: p.card, borderColor: p.border },
+            lift,
+          ]}
+        >
           <View style={styles.sessionHeader}>
-            <Text style={styles.sessionTitle}>{activeWorkoutSession.name}</Text>
+            <Text style={[styles.sessionTitle, { color: p.text }]}>{activeWorkoutSession.name}</Text>
             <Pressable
               onPress={() => {
                 Alert.alert(
@@ -404,10 +499,12 @@ export function GymDashboardSection({
               }}
               hitSlop={12}
             >
-              <MaterialIcons name="close" size={20} color={colors.textSecondary} />
+              <MaterialIcons name="close" size={20} color={p.textSecondary} />
             </Pressable>
           </View>
-          <Text style={styles.sessionSubtitle}>{activeWorkoutSession.focus}</Text>
+          <Text style={[styles.sessionSubtitle, { color: p.textSecondary }]}>
+            {activeWorkoutSession.focus}
+          </Text>
           <View style={styles.sessionList}>
             {activeWorkoutSession.exercises.map((ex, i) => {
               const completed = sessionExerciseCompleted[i] === true;
@@ -420,7 +517,8 @@ export function GymDashboardSection({
                   <Text
                     style={[
                       styles.sessionExercise,
-                      completed && styles.sessionExerciseCompleted,
+                      { color: completed ? p.textMuted : p.text },
+                      completed && { textDecorationLine: 'line-through' },
                     ]}
                     numberOfLines={1}
                   >
@@ -429,7 +527,10 @@ export function GymDashboardSection({
                   <Text
                     style={[
                       styles.sessionMeta,
-                      completed && styles.sessionExerciseCompleted,
+                      {
+                        color: completed ? p.textMuted : p.textSecondary,
+                      },
+                      completed && { textDecorationLine: 'line-through' },
                     ]}
                   >
                     {ex.sets > 0 ? `${ex.sets} × ${ex.reps}` : String(ex.reps)}
@@ -437,11 +538,12 @@ export function GymDashboardSection({
                   <View
                     style={[
                       styles.sessionCheckbox,
+                      { borderColor: p.border },
                       completed && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}
                   >
                     {completed && (
-                      <MaterialIcons name="check" size={14} color={colors.text} />
+                      <MaterialIcons name="check" size={14} color={onAccentIcon} />
                     )}
                   </View>
                 </Pressable>
@@ -450,7 +552,7 @@ export function GymDashboardSection({
           </View>
           {activeWorkoutSession.exercises.length > 0 &&
             !sessionExerciseCompleted.every(Boolean) && (
-              <Text style={styles.sessionHelperText}>
+              <Text style={[styles.sessionHelperText, { color: p.textSecondary }]}>
                 Finish all exercises to complete workout.
               </Text>
             )}
@@ -479,7 +581,7 @@ export function GymDashboardSection({
               <Text style={styles.primaryBtnLabel}>Complete workout</Text>
             </Pressable>
             <Pressable
-              style={[styles.giveUpBtn, { borderColor: colors.textMuted }]}
+              style={[styles.giveUpBtn, { borderColor: p.textMuted }]}
               onPress={() => {
                 Alert.alert(
                   'Give up?',
@@ -491,7 +593,7 @@ export function GymDashboardSection({
                 );
               }}
             >
-              <Text style={styles.giveUpBtnLabel}>Give up</Text>
+              <Text style={[styles.giveUpBtnLabel, { color: p.textMuted }]}>Give up</Text>
             </Pressable>
           </View>
         </View>
@@ -504,9 +606,19 @@ const styles = StyleSheet.create({
   container: {
     marginTop: spacing.section,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+  },
   sectionTitle: {
     ...typography.label,
-    marginBottom: spacing.sm,
+    flex: 1,
+  },
+  sectionSearchBtn: {
+    padding: spacing.xs,
   },
   categoryRow: {
     flexDirection: 'row',
@@ -518,12 +630,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
   },
   categoryChipLabel: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   workoutRow: {
     flexDirection: 'row',
@@ -531,30 +640,22 @@ const styles = StyleSheet.create({
   },
   workoutCard: {
     width: 220,
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
   },
   workoutName: {
     ...typography.bodyStrong,
-    color: colors.text,
     marginBottom: spacing.xs,
   },
   workoutFocus: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   plannerCard: {
     marginTop: spacing.lg,
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
   },
   plannerHeader: {
     marginBottom: spacing.md,
@@ -567,8 +668,12 @@ const styles = StyleSheet.create({
   },
   plannerTitle: {
     ...typography.bodyStrong,
-    color: colors.text,
     flex: 1,
+  },
+  plannerTitleActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   customExerciseRow: {
     flexDirection: 'row',
@@ -583,7 +688,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     ...typography.caption,
-    color: colors.text,
   },
   customInputSmall: {
     width: 52,
@@ -592,7 +696,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
     ...typography.caption,
-    color: colors.text,
   },
   addExerciseBtn: {
     flexDirection: 'row',
@@ -615,10 +718,8 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   modalContent: {
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     maxHeight: '80%',
   },
   modalInner: {
@@ -632,7 +733,6 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     ...typography.h3,
-    color: colors.text,
   },
   modalScroll: {
     maxHeight: 320,
@@ -652,7 +752,6 @@ const styles = StyleSheet.create({
   },
   plannerSubtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
     marginTop: spacing.xs,
   },
   exerciseList: {
@@ -665,11 +764,9 @@ const styles = StyleSheet.create({
   },
   exerciseName: {
     ...typography.caption,
-    color: colors.text,
   },
   exerciseMeta: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   plannerActions: {
     gap: spacing.sm,
@@ -684,7 +781,7 @@ const styles = StyleSheet.create({
   },
   primaryBtnLabel: {
     ...typography.bodyStrong,
-    color: colors.text,
+    color: '#fafafa',
   },
   secondaryBtn: {
     flexDirection: 'row',
@@ -694,16 +791,12 @@ const styles = StyleSheet.create({
   },
   secondaryBtnLabel: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   sessionCard: {
     marginTop: spacing.md,
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
   },
   sessionHeader: {
     flexDirection: 'row',
@@ -713,11 +806,9 @@ const styles = StyleSheet.create({
   },
   sessionTitle: {
     ...typography.bodyStrong,
-    color: colors.text,
   },
   sessionSubtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
     marginBottom: spacing.sm,
   },
   sessionList: {
@@ -735,29 +826,21 @@ const styles = StyleSheet.create({
   },
   sessionExercise: {
     ...typography.caption,
-    color: colors.text,
     flex: 1,
-  },
-  sessionExerciseCompleted: {
-    color: colors.textSecondary,
-    textDecorationLine: 'line-through',
   },
   sessionMeta: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   sessionCheckbox: {
     width: 22,
     height: 22,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sessionHelperText: {
     ...typography.caption,
-    color: colors.textSecondary,
     marginBottom: spacing.sm,
   },
   sessionActions: {
@@ -774,7 +857,6 @@ const styles = StyleSheet.create({
   },
   giveUpBtnLabel: {
     ...typography.body,
-    color: colors.textMuted,
   },
 });
 

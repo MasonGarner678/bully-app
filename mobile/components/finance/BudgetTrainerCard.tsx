@@ -16,8 +16,12 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { PrimaryButton } from '@/components/buttons';
 import { budgetPaceFromPercent } from '@/lib/financePace';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { darkPalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
+import { getBudgetPaceSurfaces } from '@/lib/semanticSurfaces';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { colors, spacing, borderRadius, typography } = theme;
 
 interface BudgetTrainerCardProps {
   monthlyBudget: number;
@@ -27,6 +31,8 @@ interface BudgetTrainerCardProps {
   accentColor: string;
   animateKey: string | number;
   onSaveMonthlyBudget: (nextTotal: number) => Promise<void>;
+  palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
 function money(n: number): string {
@@ -41,7 +47,11 @@ export function BudgetTrainerCard({
   accentColor,
   animateKey,
   onSaveMonthlyBudget,
+  palette: paletteProp,
+  isDark: isDarkProp,
 }: BudgetTrainerCardProps) {
+  const palette = paletteProp ?? darkPalette;
+  const isDark = isDarkProp ?? true;
   const pct = Math.min(100, Math.max(0, percentUsed));
   const barAnim = useRef(new Animated.Value(0)).current;
   const amountsFade = useRef(new Animated.Value(1)).current;
@@ -79,12 +89,7 @@ export function BudgetTrainerCard({
     extrapolate: 'clamp',
   });
 
-  const paceStyle =
-    pace.key === 'overspending'
-      ? styles.paceBad
-      : pace.key === 'tight'
-        ? styles.paceWarn
-        : styles.paceOk;
+  const paceSurf = getBudgetPaceSurfaces(isDark, pace.key);
 
   const onSave = useCallback(async () => {
     const n = parseFloat(draft.replace(/,/g, ''));
@@ -94,65 +99,81 @@ export function BudgetTrainerCard({
   }, [draft, onSaveMonthlyBudget]);
 
   return (
-    <View style={[styles.card, cardShadow]}>
-      <View style={styles.cardHeader}>
-        <View>
-          <Text style={[styles.kicker, { color: accentColor }]}>MONTHLY BUDGET</Text>
-          <Text style={styles.budgetLabel}>Total cap</Text>
-        </View>
-        <Pressable
-          onPress={() => setEditOpen(true)}
-          hitSlop={12}
-          style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}
-          accessibilityLabel="Edit monthly budget"
-        >
-          <MaterialIcons name="edit" size={22} color={accentColor} />
-        </Pressable>
-      </View>
-
-      <Text style={styles.heroAmount}>{money(monthlyBudget)}</Text>
-
-      <View style={[styles.pacePill, paceStyle]}>
-        <Text
-          style={[
-            styles.paceText,
-            pace.key === 'on_track' && { color: colors.success },
-            pace.key === 'tight' && { color: colors.warning },
-            pace.key === 'overspending' && { color: colors.error },
-          ]}
-        >
-          {pace.label}
-        </Text>
-      </View>
-
-      <Animated.View style={{ opacity: amountsFade }}>
-        <View style={styles.row}>
+    <>
+    <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark} radius={borderRadius.xl}>
+      <View style={styles.cardPad}>
+        <View style={styles.cardHeader}>
           <View>
-            <Text style={styles.smallLabel}>Spent</Text>
-            <Text style={styles.rowValue}>{money(spent)}</Text>
+            <Text style={[styles.kicker, { color: accentColor }]}>MONTHLY BUDGET</Text>
+            <Text style={[styles.budgetLabel, { color: palette.textSecondary }]}>Total cap</Text>
           </View>
-          <View style={styles.rowRight}>
-            <Text style={styles.smallLabel}>Left</Text>
-            <Text style={[styles.remaining, remaining > 0 ? styles.remainingOk : styles.remainingBad]}>
-              {money(remaining)}
-            </Text>
-          </View>
+          <Pressable
+            onPress={() => setEditOpen(true)}
+            hitSlop={12}
+            style={({ pressed }) => [
+              styles.editBtn,
+              { backgroundColor: palette.surface },
+              pressed && styles.pressed,
+            ]}
+            accessibilityLabel="Edit monthly budget"
+          >
+            <MaterialIcons name="edit" size={22} color={accentColor} />
+          </Pressable>
         </View>
-      </Animated.View>
 
-      <View style={styles.track}>
-        <Animated.View
+        <Text style={[styles.heroAmount, { color: palette.text }]}>{money(monthlyBudget)}</Text>
+
+        <View
           style={[
-            styles.fill,
+            styles.pacePill,
             {
-              width: widthInterpolate as DimensionValue,
-              backgroundColor: accentColor,
+              borderColor: paceSurf.borderColor,
+              backgroundColor: paceSurf.backgroundColor,
             },
           ]}
-        />
+        >
+          <Text style={[styles.paceText, { color: paceSurf.textColor }]}>{pace.label}</Text>
+        </View>
+
+        <Animated.View style={{ opacity: amountsFade }}>
+          <View style={styles.row}>
+            <View>
+              <Text style={[styles.smallLabel, { color: palette.textMuted }]}>Spent</Text>
+              <Text style={[styles.rowValue, { color: palette.text }]}>{money(spent)}</Text>
+            </View>
+            <View style={styles.rowRight}>
+              <Text style={[styles.smallLabel, { color: palette.textMuted }]}>Left</Text>
+              <Text
+                style={[
+                  styles.remaining,
+                  remaining > 0 ? { color: colors.success } : { color: colors.error },
+                ]}
+              >
+                {money(remaining)}
+              </Text>
+            </View>
+          </View>
+        </Animated.View>
+
+        <View style={[styles.track, { backgroundColor: palette.surface }]}>
+          <Animated.View
+            style={[
+              styles.fill,
+              {
+                width: widthInterpolate as DimensionValue,
+                backgroundColor: accentColor,
+              },
+            ]}
+          />
+        </View>
+        <Text style={[styles.captionStrong, { color: palette.textSecondary }]}>
+          You&apos;ve used {percentUsed}% of your budget.
+        </Text>
+        <Text style={[styles.captionHint, { color: palette.textMuted }]}>
+          Tap the pencil to adjust your cap without leaving this screen.
+        </Text>
       </View>
-      <Text style={styles.captionStrong}>You&apos;ve used {percentUsed}% of your budget.</Text>
-      <Text style={styles.captionHint}>Tap the pencil to adjust your cap without leaving this screen.</Text>
+    </ModeAccentCard>
 
       <Modal visible={editOpen} transparent animationType="fade" onRequestClose={() => setEditOpen(false)}>
         <View style={styles.modalBackdrop}>
@@ -161,14 +182,31 @@ export function BudgetTrainerCard({
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.modalCenter}
           >
-            <View style={styles.sheet}>
-              <Text style={styles.sheetTitle}>Monthly budget</Text>
-              <Text style={styles.sheetHint}>What you&apos;re willing to spend this month.</Text>
+            <View
+              style={[
+                styles.sheet,
+                {
+                  backgroundColor: palette.card,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <Text style={[styles.sheetTitle, { color: palette.text }]}>Monthly budget</Text>
+              <Text style={[styles.sheetHint, { color: palette.textMuted }]}>
+                What you&apos;re willing to spend this month.
+              </Text>
               <TextInput
-                style={[styles.input, { borderColor: accentColor }]}
+                style={[
+                  styles.input,
+                  {
+                    borderColor: accentColor,
+                    backgroundColor: palette.surface,
+                    color: palette.text,
+                  },
+                ]}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={palette.textMuted}
                 value={draft}
                 onChangeText={setDraft}
               />
@@ -178,23 +216,19 @@ export function BudgetTrainerCard({
                 style={{ ...styles.saveBtn, backgroundColor: accentColor }}
               />
               <Pressable onPress={() => setEditOpen(false)} style={styles.cancelSheet}>
-                <Text style={styles.cancelSheetText}>Cancel</Text>
+                <Text style={[styles.cancelSheetText, { color: palette.textMuted }]}>Cancel</Text>
               </Pressable>
             </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: borderRadius.xl,
+  cardPad: {
     padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -205,14 +239,12 @@ const styles = StyleSheet.create({
   editBtn: {
     padding: spacing.sm,
     borderRadius: borderRadius.md,
-    backgroundColor: colors.surface,
   },
   pressed: { opacity: 0.85 },
   kicker: { ...typography.label, marginBottom: 4 },
-  budgetLabel: { ...typography.caption, color: colors.textSecondary },
+  budgetLabel: { ...typography.caption },
   heroAmount: {
     ...typography.hero,
-    color: colors.text,
     marginBottom: spacing.sm,
   },
   pacePill: {
@@ -223,12 +255,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     borderWidth: 1,
   },
-  paceOk: { borderColor: `${colors.success}55`, backgroundColor: `${colors.success}12` },
-  paceWarn: { borderColor: `${colors.warning}55`, backgroundColor: `${colors.warning}14` },
-  paceBad: { borderColor: `${colors.error}55`, backgroundColor: `${colors.error}12` },
   paceText: {
     ...typography.captionStrong,
-    color: colors.warning,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     fontSize: 11,
@@ -239,19 +267,16 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   rowRight: { alignItems: 'flex-end' },
-  smallLabel: { ...typography.caption, color: colors.textMuted, marginBottom: 4 },
-  rowValue: { ...typography.h2, color: colors.text },
+  smallLabel: { ...typography.caption, marginBottom: 4 },
+  rowValue: { ...typography.h2 },
   remaining: {
     ...typography.h2,
     fontWeight: '800',
     letterSpacing: -0.3,
   },
-  remainingOk: { color: colors.success },
-  remainingBad: { color: colors.error },
   track: {
     height: 12,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.surface,
     overflow: 'hidden',
   },
   fill: {
@@ -260,12 +285,10 @@ const styles = StyleSheet.create({
   },
   captionStrong: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
     marginTop: spacing.sm,
   },
   captionHint: {
     ...typography.caption,
-    color: colors.textMuted,
     marginTop: spacing.xs,
     fontStyle: 'italic',
   },
@@ -280,24 +303,20 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   sheet: {
-    backgroundColor: colors.card,
     borderRadius: borderRadius.xl,
     padding: spacing.xl,
     borderWidth: 1,
-    borderColor: colors.border,
   },
-  sheetTitle: { ...typography.h2, color: colors.text },
-  sheetHint: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs, marginBottom: spacing.md },
+  sheetTitle: { ...typography.h2 },
+  sheetHint: { ...typography.caption, marginTop: spacing.xs, marginBottom: spacing.md },
   input: {
-    backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
     borderWidth: 1,
     padding: spacing.md,
-    color: colors.text,
     ...typography.body,
     marginBottom: spacing.lg,
   },
   saveBtn: { marginBottom: spacing.sm },
   cancelSheet: { alignItems: 'center', paddingVertical: spacing.md },
-  cancelSheetText: { ...typography.body, color: colors.textMuted },
+  cancelSheetText: { ...typography.body },
 });

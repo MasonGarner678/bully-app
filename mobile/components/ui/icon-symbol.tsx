@@ -20,6 +20,7 @@ const MAPPING = {
   'chevron.right': 'chevron-right',
   'chart.bar.fill': 'bar-chart',
   'person.fill': 'person',
+  'star.fill': 'stars',
 } as IconMapping;
 
 /**

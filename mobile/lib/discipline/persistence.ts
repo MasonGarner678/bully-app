@@ -3,6 +3,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { notifyAchievementProgressChanged } from '@/lib/achievementEvents';
 import { STORAGE_KEYS } from '@/lib/storage';
 import type { DisciplineDayMeta, DisciplineStateV1 } from '@/lib/discipline/types';
 import { DEFAULT_DISCIPLINE_STATE } from '@/lib/discipline/types';
@@ -41,6 +42,7 @@ export async function getDisciplineState(): Promise<DisciplineStateV1> {
 
 export async function setDisciplineState(state: DisciplineStateV1): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.disciplineState, JSON.stringify(state));
+  notifyAchievementProgressChanged();
 }
 
 function pruneCheckIns(dates: string[]): string[] {

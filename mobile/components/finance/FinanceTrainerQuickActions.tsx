@@ -2,8 +2,9 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
 import type { AppearancePalette } from '@/lib/appearancePalette';
+import { getCardShadow } from '@/lib/cardElevation';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { colors, spacing, borderRadius, typography } = theme;
 
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
 
@@ -17,6 +18,7 @@ interface SecondaryAction {
 interface FinanceTrainerQuickActionsProps {
   accentColor: string;
   palette: AppearancePalette;
+  isDark?: boolean;
   onAddExpense: () => void;
   onAddIncome: () => void;
   secondary: SecondaryAction[];
@@ -28,10 +30,12 @@ interface FinanceTrainerQuickActionsProps {
 export function FinanceTrainerQuickActions({
   accentColor,
   palette,
+  isDark = true,
   onAddExpense,
   onAddIncome,
   secondary,
 }: FinanceTrainerQuickActionsProps) {
+  const lift = getCardShadow(isDark);
   return (
     <View style={styles.wrap}>
       <Text style={[styles.sectionLabel, { color: accentColor }]}>QUICK ACTIONS</Text>
@@ -40,6 +44,7 @@ export function FinanceTrainerQuickActions({
         style={({ pressed }) => [
           styles.primary,
           { backgroundColor: accentColor },
+          lift,
           pressed && styles.pressed,
         ]}
       >
@@ -60,6 +65,7 @@ export function FinanceTrainerQuickActions({
             backgroundColor: palette.card,
             borderColor: accentColor,
           },
+          lift,
           pressed && styles.pressed,
         ]}
       >
@@ -85,7 +91,7 @@ export function FinanceTrainerQuickActions({
                 borderColor: palette.border,
               },
               pressed && styles.pressed,
-              cardShadow,
+              lift,
             ]}
           >
             <View style={[styles.iconWrap, { backgroundColor: `${accentColor}22` }]}>
@@ -111,7 +117,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     paddingHorizontal: spacing.lg,
     borderRadius: borderRadius.xl,
-    ...cardShadow,
   },
   incomeCard: {
     marginTop: spacing.sm,

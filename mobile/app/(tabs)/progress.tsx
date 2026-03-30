@@ -10,11 +10,12 @@ import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useFinance } from '@/hooks/useFinance';
 import { useDisciplineScore } from '@/hooks/useDisciplineScore';
 import { useAppearance } from '@/contexts/AppearanceContext';
+import { getCardShadow } from '@/lib/cardElevation';
 
-const { colors, spacing, typography, borderRadius, cardShadow } = theme;
+const { colors, spacing, typography, borderRadius } = theme;
 
 export default function ProgressScreen() {
-  const { palette } = useAppearance();
+  const { palette, isDark } = useAppearance();
   const { selectedModeId } = useStoredPreferences();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = mode?.primaryColor ?? mode?.color ?? colors.accent;
@@ -31,11 +32,7 @@ export default function ProgressScreen() {
     last7Days,
   } = useDisciplineScore(financeState, disciplineActivityKey);
 
-  const cardShell = {
-    backgroundColor: palette.card,
-    borderWidth: 1,
-    borderColor: palette.border,
-  };
+  const chartLift = getCardShadow(isDark);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
@@ -58,21 +55,21 @@ export default function ProgressScreen() {
             subtitle="days in a row"
             accentColor={accent}
             palette={palette}
-            style={cardShell}
+            isDark={isDark}
           />
           <StatCard
             label="Longest streak"
             value={streak.longest}
             subtitle="your best run"
             palette={palette}
-            style={cardShell}
+            isDark={isDark}
           />
           <StatCard
             label="Today's completion"
             value={`${rate}%`}
             subtitle={`${summary.completed} of ${summary.total} tasks`}
             palette={palette}
-            style={cardShell}
+            isDark={isDark}
           />
           {!disciplineLoading && (
             <>
@@ -82,7 +79,7 @@ export default function ProgressScreen() {
                 subtitle={discipline.statusLabel}
                 accentColor={accent}
                 palette={palette}
-                style={cardShell}
+                isDark={isDark}
               />
               <StatCard
                 label="Daily check-in"
@@ -90,7 +87,7 @@ export default function ProgressScreen() {
                 subtitle={checkedInToday ? 'Counted toward score' : 'Home → Check in'}
                 accentColor={checkedInToday ? accent : undefined}
                 palette={palette}
-                style={cardShell}
+                isDark={isDark}
               />
               {disciplineWeekAvg != null && (
                 <StatCard
@@ -98,7 +95,7 @@ export default function ProgressScreen() {
                   value={disciplineWeekAvg}
                   subtitle="from saved daily scores"
                   palette={palette}
-                  style={cardShell}
+                  isDark={isDark}
                 />
               )}
             </>
@@ -107,7 +104,12 @@ export default function ProgressScreen() {
 
         <View style={styles.chartBlock}>
           {!disciplineLoading && last7Days.length > 0 ? (
-            <DisciplineScoreWeekBars series={last7Days} accentColor={accent} palette={palette} />
+            <DisciplineScoreWeekBars
+              series={last7Days}
+              accentColor={accent}
+              palette={palette}
+              isDark={isDark}
+            />
           ) : (
             <>
               <Text style={[styles.chartLabel, { color: palette.textMuted }]}>WEEKLY OVERVIEW</Text>
@@ -115,6 +117,7 @@ export default function ProgressScreen() {
                 style={[
                   styles.chartPlaceholder,
                   { backgroundColor: palette.card, borderColor: palette.border },
+                  chartLift,
                 ]}
               >
                 <Text style={[styles.chartPlaceholderText, { color: palette.textSecondary }]}>
@@ -161,7 +164,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 160,
-    ...cardShadow,
   },
   chartPlaceholderText: {
     ...typography.caption,

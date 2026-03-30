@@ -5,6 +5,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { StreakStats } from '@/data/mock';
+import { notifyAchievementProgressChanged } from '@/lib/achievementEvents';
 import { STORAGE_KEYS } from '@/lib/storage';
 
 const DEFAULT_STREAK: StreakStats = {
@@ -31,6 +32,7 @@ export async function getStreak(): Promise<StreakStats> {
 
 export async function setStreak(stats: StreakStats): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(stats));
+  notifyAchievementProgressChanged();
 }
 
 /** Call when today's completion is known. Updates streak and persists. Only runs once per calendar day. */

@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '@/lib/theme';
 import type { AppearancePalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -12,17 +13,47 @@ interface StatCardProps {
   style?: ViewStyle;
   /** When set, label/value/subtitle follow shell colors (light/dark mode). */
   palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
-export function StatCard({ label, value, subtitle, accentColor, style, palette }: StatCardProps) {
+export function StatCard({
+  label,
+  value,
+  subtitle,
+  accentColor,
+  style,
+  palette,
+  isDark = true,
+}: StatCardProps) {
   const labelColor = accentColor ?? (palette?.textMuted ?? colors.textMuted);
   const valueColor = palette?.text ?? colors.text;
   const subColor = palette?.textSecondary ?? colors.textSecondary;
-  return (
-    <View style={[styles.card, style]}>
+  const ringAccent = accentColor ?? colors.accent;
+
+  const inner = (
+    <>
       <Text style={[styles.label, { color: labelColor }]}>{label}</Text>
       <Text style={[styles.value, { color: valueColor }]}>{value}</Text>
       {subtitle ? <Text style={[styles.subtitle, { color: subColor }]}>{subtitle}</Text> : null}
+    </>
+  );
+
+  if (palette) {
+    return (
+      <ModeAccentCard
+        palette={palette}
+        accentColor={ringAccent}
+        isDark={isDark}
+        style={style}
+      >
+        <View style={styles.pad}>{inner}</View>
+      </ModeAccentCard>
+    );
+  }
+
+  return (
+    <View style={[styles.card, style]}>
+      {inner}
     </View>
   );
 }
@@ -36,6 +67,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     ...cardShadow,
   },
+  pad: { padding: spacing.lg },
   label: {
     ...typography.label,
     marginBottom: spacing.sm,

@@ -2,17 +2,30 @@ import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { darkPalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { spacing, typography } = theme;
 
 interface FinanceInsightsCardProps {
   lines: string[];
   accentColor: string;
   /** When this changes, card fades in again (coaching refresh). */
   animateKey?: string;
+  palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
-export function FinanceInsightsCard({ lines, accentColor, animateKey = 'x' }: FinanceInsightsCardProps) {
+export function FinanceInsightsCard({
+  lines,
+  accentColor,
+  animateKey = 'x',
+  palette: paletteProp,
+  isDark: isDarkProp,
+}: FinanceInsightsCardProps) {
+  const palette = paletteProp ?? darkPalette;
+  const isDark = isDarkProp ?? true;
   const opacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -26,28 +39,28 @@ export function FinanceInsightsCard({ lines, accentColor, animateKey = 'x' }: Fi
   }, [animateKey, opacity]);
 
   return (
-    <Animated.View style={[styles.card, cardShadow, { opacity }]}>
-      <View style={styles.header}>
-        <MaterialIcons name="psychology" size={22} color={accentColor} />
-        <Text style={[styles.title, { color: accentColor }]}>COACHING</Text>
-      </View>
-      {lines.map((line, i) => (
-        <View key={`${animateKey}-${i}`} style={styles.lineRow}>
-          <View style={[styles.bullet, { backgroundColor: accentColor }]} />
-          <Text style={styles.line}>{line}</Text>
+    <Animated.View style={{ opacity }}>
+      <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark}>
+        <View style={styles.pad}>
+          <View style={styles.header}>
+            <MaterialIcons name="psychology" size={22} color={accentColor} />
+            <Text style={[styles.title, { color: accentColor }]}>COACHING</Text>
+          </View>
+          {lines.map((line, i) => (
+            <View key={`${animateKey}-${i}`} style={styles.lineRow}>
+              <View style={[styles.bullet, { backgroundColor: accentColor }]} />
+              <Text style={[styles.line, { color: palette.textSecondary }]}>{line}</Text>
+            </View>
+          ))}
         </View>
-      ))}
+      </ModeAccentCard>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
+  pad: {
     padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.md,
   },
   header: {
@@ -69,7 +82,6 @@ const styles = StyleSheet.create({
   },
   line: {
     ...typography.body,
-    color: colors.textSecondary,
     flex: 1,
     lineHeight: 22,
   },

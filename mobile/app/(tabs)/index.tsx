@@ -57,6 +57,8 @@ import {
   type GymWorkoutCategory,
 } from '@/data/gymWorkouts';
 import { useAppearance } from '@/contexts/AppearanceContext';
+import { setGymCustomWorkoutBridge } from '@/lib/gymCustomWorkoutBridge';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
 const { colors, spacing, typography, borderRadius, cardShadow } = theme;
 
@@ -99,6 +101,8 @@ export default function HomeScreen() {
   const [selectedStudyDate, setSelectedStudyDate] = useState<Date>(new Date());
   const [workoutOutcomeRev, setWorkoutOutcomeRev] = useState(0);
   const hasSeededGymTasks = useRef(false);
+  const customWorkoutRef = useRef(customWorkout);
+  customWorkoutRef.current = customWorkout;
 
   const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
   const { palette, isDark, toggle: toggleAppearance } = useAppearance();
@@ -185,6 +189,22 @@ export default function HomeScreen() {
   }, [isMoney, isGym, isSchool, financeState, palette, accent, streak.current, studySessionsToday]);
 
   const rate = summary.completionRate;
+
+  useEffect(() => {
+    setGymCustomWorkoutBridge({
+      getCustomWorkout: () => customWorkoutRef.current,
+      setCustomWorkout,
+      focusCustomWorkoutTab: () => {
+        setSelectedGymCategory('custom');
+        setSelectedWorkoutId(null);
+      },
+    });
+    return () => setGymCustomWorkoutBridge(null);
+  }, []);
+
+  const openGymExerciseSearch = useCallback(() => {
+    router.push('/gym-exercise-search');
+  }, [router]);
 
   // Rotating slogan (non–money modes)
   useEffect(() => {
@@ -300,6 +320,9 @@ export default function HomeScreen() {
           onToggle={(t) => toggleTask(t)}
           onDelete={removeTask}
           style={styles.taskCard}
+          palette={palette}
+          isDark={isDark}
+          accentColor={accent}
         />
       ))}
       {addTaskVisible ? (
@@ -387,6 +410,7 @@ export default function HomeScreen() {
                   focusLine={
                     isGym && gymDayPlan ? `Today's focus: ${gymDayPlan.name}` : undefined
                   }
+                  onGymExerciseSearch={isGym ? openGymExerciseSearch : undefined}
                   streakSlot={heroStreakSlot}
                 />
               ) : null}
@@ -396,25 +420,28 @@ export default function HomeScreen() {
           <View style={[styles.cardsWrap, { marginTop: -24 }]}>
             {/* Weekly planner */}
             {isGym && (
-              <View
-                style={[
-                  styles.sectionCard,
-                  styles.card,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}
+              <ModeAccentCard
+                palette={palette}
+                accentColor={accent}
+                isDark={isDark}
+                style={[styles.card, styles.section]}
               >
-                <WeeklyPlanner
-                  selectedDate={selectedDate}
-                  onSelectDate={setSelectedDate}
-                  accentColor={accent}
-                />
-              </View>
+                <View style={styles.sectionCardPad}>
+                  <WeeklyPlanner
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    accentColor={accent}
+                  />
+                </View>
+              </ModeAccentCard>
             )}
 
             {/* Mode-specific tools */}
             {selectedModeId === 'gym' && (
               <GymDashboardSection
                 accentColor={accent}
+                palette={palette}
+                isDark={isDark}
                 selectedCategory={selectedGymCategory}
                 onSelectCategory={(cat) => {
                   setSelectedGymCategory(cat);
@@ -485,14 +512,17 @@ export default function HomeScreen() {
                   setEditingWorkoutId(null);
                 }}
                 getDefaultWorkout={getWorkoutById}
+                onOpenExerciseSearch={openGymExerciseSearch}
               />
             )}
             {selectedModeId === 'money' && (
-              <FinanceTrainerSection accentColor={accent} palette={palette} />
+              <FinanceTrainerSection accentColor={accent} palette={palette} isDark={isDark} />
             )}
             {selectedModeId === 'school' && (
               <StudentDashboardSection
                 accentColor={accent}
+                palette={palette}
+                isDark={isDark}
                 sessionsToday={studySessionsToday}
                 onStudySessionComplete={(methodId) => recordStudySession(methodId)}
                 selectedStudyDate={selectedStudyDate}
@@ -504,92 +534,90 @@ export default function HomeScreen() {
             )}
 
             {isSchool && (
-              <View
-                style={[
-                  styles.sectionCard,
-                  styles.card,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}
+              <ModeAccentCard
+                palette={palette}
+                accentColor={accent}
+                isDark={isDark}
+                style={[styles.card, styles.section]}
               >
-                <StudyCalendar
-                  selectedDate={selectedStudyDate}
-                  onSelectDate={setSelectedStudyDate}
-                  accentColor={accent}
-                  getSessionsForDate={getStudySessionsForDate}
-                  tasksCountForSelectedDay={summary.total}
-                  deadlinesForSelectedDay={getDeadlinesForDate(
-                    selectedStudyDate.toISOString().slice(0, 10)
-                  )}
-                />
-              </View>
+                <View style={styles.sectionCardPad}>
+                  <StudyCalendar
+                    selectedDate={selectedStudyDate}
+                    onSelectDate={setSelectedStudyDate}
+                    accentColor={accent}
+                    palette={palette}
+                    getSessionsForDate={getStudySessionsForDate}
+                    tasksCountForSelectedDay={summary.total}
+                    deadlinesForSelectedDay={getDeadlinesForDate(
+                      selectedStudyDate.toISOString().slice(0, 10)
+                    )}
+                  />
+                </View>
+              </ModeAccentCard>
             )}
 
             {mode && !heroModeLayout && (
-              <View
-                style={[
-                  styles.streakCard,
-                  styles.card,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}
+              <ModeAccentCard
+                palette={palette}
+                accentColor={accent}
+                isDark={isDark}
+                style={[styles.card, styles.section]}
               >
-                <View style={styles.streakHeaderRow}>
-                  <Text style={[styles.streakLabel, { color: accent }]}>Streak</Text>
-                  <Text style={[styles.streakMeta, { color: palette.textSecondary }]}>
-                    {streak.current} day{streak.current === 1 ? '' : 's'} in a row
-                  </Text>
-                </View>
-                <View style={styles.streakRow}>
-                  <ProgressRing
-                    progress={
-                      streak.longest > 0 ? Math.round((streak.current / streak.longest) * 100) : 0
-                    }
-                    size={68}
-                    strokeWidth={6}
-                    fillColor={accent}
-                  />
-                  <View style={styles.streakTextCol}>
-                    <View style={styles.streakInline}>
-                      <MaterialIcons name="local-fire-department" size={20} color={accent} />
-                      <Text style={[styles.streakValue, { color: palette.text }]}>{streak.current}</Text>
-                      <Text style={[styles.streakSub, { color: palette.textMuted }]}>current</Text>
-                    </View>
-                    <View style={styles.streakInline}>
-                      <Text style={[styles.streakValue, { color: palette.text }]}>{streak.longest}</Text>
-                      <Text style={[styles.streakSub, { color: palette.textMuted }]}>longest</Text>
+                <View style={styles.streakCardPad}>
+                  <View style={styles.streakHeaderRow}>
+                    <Text style={[styles.streakLabel, { color: accent }]}>Streak</Text>
+                    <Text style={[styles.streakMeta, { color: palette.textSecondary }]}>
+                      {streak.current} day{streak.current === 1 ? '' : 's'} in a row
+                    </Text>
+                  </View>
+                  <View style={styles.streakRow}>
+                    <ProgressRing
+                      progress={
+                        streak.longest > 0 ? Math.round((streak.current / streak.longest) * 100) : 0
+                      }
+                      size={68}
+                      strokeWidth={6}
+                      fillColor={accent}
+                    />
+                    <View style={styles.streakTextCol}>
+                      <View style={styles.streakInline}>
+                        <MaterialIcons name="local-fire-department" size={20} color={accent} />
+                        <Text style={[styles.streakValue, { color: palette.text }]}>{streak.current}</Text>
+                        <Text style={[styles.streakSub, { color: palette.textMuted }]}>current</Text>
+                      </View>
+                      <View style={styles.streakInline}>
+                        <Text style={[styles.streakValue, { color: palette.text }]}>{streak.longest}</Text>
+                        <Text style={[styles.streakSub, { color: palette.textMuted }]}>longest</Text>
+                      </View>
                     </View>
                   </View>
                 </View>
-              </View>
+              </ModeAccentCard>
             )}
 
             {mode && !heroModeLayout && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.modeCard,
-                  {
-                    borderColor: accent,
-                    backgroundColor: palette.card,
-                  },
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => router.push('/modes')}
-              >
-                <View style={[styles.modeIconWrap, { backgroundColor: `${accent}22` }]}>
-                  <MaterialIcons
-                    name={MODE_ICON_MAP[mode.icon] ?? 'circle'}
-                    size={24}
-                    color={accent}
-                  />
-                </View>
-                <View style={styles.modeText}>
-                  <Text style={[styles.modeLabel, { color: palette.textMuted }]}>FOCUS MODE</Text>
-                  <Text style={[styles.modeTitle, { color: accent }]}>{mode.title}</Text>
-                  <Text style={[styles.modeDesc, { color: palette.textSecondary }]}>
-                    {mode.shortDescription}
-                  </Text>
-                </View>
-                <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
-              </Pressable>
+              <ModeAccentCard palette={palette} accentColor={accent} isDark={isDark} style={styles.card}>
+                <Pressable
+                  style={({ pressed }) => [styles.modeCardInner, pressed && styles.pressed]}
+                  onPress={() => router.push('/modes')}
+                >
+                  <View style={[styles.modeIconWrap, { backgroundColor: `${accent}22` }]}>
+                    <MaterialIcons
+                      name={MODE_ICON_MAP[mode.icon] ?? 'circle'}
+                      size={24}
+                      color={accent}
+                    />
+                  </View>
+                  <View style={styles.modeText}>
+                    <Text style={[styles.modeLabel, { color: palette.textMuted }]}>FOCUS MODE</Text>
+                    <Text style={[styles.modeTitle, { color: accent }]}>{mode.title}</Text>
+                    <Text style={[styles.modeDesc, { color: palette.textSecondary }]}>
+                      {mode.shortDescription}
+                    </Text>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={20} color={palette.textMuted} />
+                </Pressable>
+              </ModeAccentCard>
             )}
 
             {!isMoney && (
@@ -599,33 +627,36 @@ export default function HomeScreen() {
                   tasksSectionY.current = e.nativeEvent.layout.y;
                 }}
               >
-                <View
-                  style={[
-                    styles.sectionCard,
-                    styles.card,
-                    { backgroundColor: palette.card, borderColor: palette.border },
-                  ]}
+                <ModeAccentCard
+                  palette={palette}
+                  accentColor={accent}
+                  isDark={isDark}
+                  style={[styles.card, styles.section]}
                 >
-                  <CollapsibleChecklist
-                    title={
-                      isGym && gymDayPlan
-                        ? `Checklist – ${gymDayPlan.name}`
-                        : isSchool
-                          ? `Checklist – ${selectedStudyDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`
-                          : 'CHECKLIST'
-                    }
-                    completedCount={summary.completed}
-                    totalCount={summary.total}
-                    progress={rate}
-                    fillColor={accent}
-                    accentColor={accent}
-                    collapsible={isSchool || isGym}
-                    defaultExpanded={!isSchool && !isGym}
-                    animateCollapse={isGym}
-                  >
-                    {tasksChecklistContent}
-                  </CollapsibleChecklist>
-                </View>
+                  <View style={styles.sectionCardPad}>
+                    <CollapsibleChecklist
+                      title={
+                        isGym && gymDayPlan
+                          ? `Checklist – ${gymDayPlan.name}`
+                          : isSchool
+                            ? `Checklist – ${selectedStudyDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`
+                            : 'CHECKLIST'
+                      }
+                      completedCount={summary.completed}
+                      totalCount={summary.total}
+                      progress={rate}
+                      fillColor={accent}
+                      accentColor={accent}
+                      trackColor={palette.border}
+                      metaColor={palette.textSecondary}
+                      collapsible={isSchool || isGym}
+                      defaultExpanded={!isSchool && !isGym}
+                      animateCollapse={isGym}
+                    >
+                      {tasksChecklistContent}
+                    </CollapsibleChecklist>
+                  </View>
+                </ModeAccentCard>
               </View>
             )}
 
@@ -636,28 +667,30 @@ export default function HomeScreen() {
                   tasksSectionY.current = e.nativeEvent.layout.y;
                 }}
               >
-                <View
-                  style={[
-                    styles.sectionCard,
-                    styles.card,
-                    styles.moneyChecklistCard,
-                    { backgroundColor: palette.surface, borderColor: palette.borderLight },
-                  ]}
+                <ModeAccentCard
+                  palette={palette}
+                  accentColor={accent}
+                  isDark={isDark}
+                  style={[styles.card, styles.section]}
                 >
-                  <CollapsibleChecklist
-                    title="CHECKLIST"
-                    completedCount={summary.completed}
-                    totalCount={summary.total}
-                    progress={rate}
-                    fillColor={accent}
-                    accentColor={accent}
-                    collapsible
-                    defaultExpanded={false}
-                    animateCollapse
-                  >
-                    {tasksChecklistContent}
-                  </CollapsibleChecklist>
-                </View>
+                  <View style={[styles.sectionCardPad, styles.moneyChecklistPad]}>
+                    <CollapsibleChecklist
+                      title="CHECKLIST"
+                      completedCount={summary.completed}
+                      totalCount={summary.total}
+                      progress={rate}
+                      fillColor={accent}
+                      accentColor={accent}
+                      trackColor={palette.border}
+                      metaColor={palette.textSecondary}
+                      collapsible
+                      defaultExpanded={false}
+                      animateCollapse
+                    >
+                      {tasksChecklistContent}
+                    </CollapsibleChecklist>
+                  </View>
+                </ModeAccentCard>
               </View>
             )}
 
@@ -665,15 +698,17 @@ export default function HomeScreen() {
               <FinanceRealityHeroCard
                 message={realityCardMessage}
                 accentColor={accent}
-                surfaceColor={palette.surfaceElevated}
                 messageColor={palette.text}
+                palette={palette}
+                isDark={isDark}
               />
             ) : (
               <BullyMessageCard
                 message={realityCardMessage}
                 accentColor={accent}
-                surfaceColor={palette.surfaceElevated}
                 textColor={palette.text}
+                palette={palette}
+                isDark={isDark}
                 style={styles.card}
               />
             )}
@@ -839,15 +874,9 @@ const styles = StyleSheet.create({
 
   cardsWrap: { paddingHorizontal: spacing.lg },
   card: { marginBottom: spacing.md },
-
-  streakCard: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
+  sectionCardPad: { padding: spacing.lg },
+  streakCardPad: { padding: spacing.lg },
+  moneyChecklistPad: { paddingVertical: spacing.md },
   streakLabel: {
     ...typography.label,
   },
@@ -875,16 +904,11 @@ const styles = StyleSheet.create({
   streakValue: { ...typography.h2, color: colors.text },
   streakSub: { ...typography.caption, color: colors.textMuted },
 
-  modeCard: {
+  modeCardInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
     padding: spacing.lg,
-    marginBottom: spacing.md,
-    borderWidth: 1,
     gap: spacing.md,
-    ...cardShadow,
   },
   modeIconWrap: {
     width: 48,
@@ -913,22 +937,9 @@ const styles = StyleSheet.create({
   },
 
   section: { marginBottom: spacing.md },
-  sectionCard: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
   moneyChecklistSection: {
     marginTop: spacing.xs,
     marginBottom: spacing.sm,
-  },
-  moneyChecklistCard: {
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderColor: colors.borderLight,
   },
   sectionHeader: {
     flexDirection: 'row',

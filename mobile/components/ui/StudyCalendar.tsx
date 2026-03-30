@@ -1,15 +1,19 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { theme } from '@/lib/theme';
+import { darkPalette } from '@/lib/appearancePalette';
+import type { AppearancePalette } from '@/lib/appearancePalette';
 import type { DayStudyData } from '@/lib/studyProgressStorage';
 import type { Deadline } from '@/lib/deadlineStorage';
 
-const { colors, spacing, borderRadius, typography } = theme;
+const { spacing, borderRadius, typography } = theme;
 
 export interface StudyCalendarProps {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
   accentColor: string;
+  /** Shell colors for light / dark mode. */
+  palette?: AppearancePalette;
   getSessionsForDate: (date: Date) => DayStudyData;
   /** Task count for the currently selected day (from checklist for that day). */
   tasksCountForSelectedDay: number;
@@ -40,10 +44,12 @@ export function StudyCalendar({
   selectedDate,
   onSelectDate,
   accentColor,
+  palette: paletteProp,
   getSessionsForDate,
   tasksCountForSelectedDay,
   deadlinesForSelectedDay,
 }: StudyCalendarProps) {
+  const p = paletteProp ?? darkPalette;
   const weekStart = startOfWeek(selectedDate);
   const days = React.useMemo(() => {
     return Array.from({ length: 7 }).map((_, i) => {
@@ -53,15 +59,14 @@ export function StudyCalendar({
     });
   }, [weekStart]);
 
-  const selectedDayData = getSessionsForDate(selectedDate);
   const deadlineCount = deadlinesForSelectedDay.length;
   const firstDeadline = deadlinesForSelectedDay[0];
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.label}>Study Calendar</Text>
-        <Text style={styles.weekRange}>
+        <Text style={[styles.label, { color: p.textMuted }]}>Study Calendar</Text>
+        <Text style={[styles.weekRange, { color: p.textSecondary }]}>
           {weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} –{' '}
           {days[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
         </Text>
@@ -81,16 +86,23 @@ export function StudyCalendar({
               onPress={() => onSelectDate(date)}
               style={({ pressed }) => [
                 styles.dayPill,
+                {
+                  borderColor: p.border,
+                  backgroundColor: selected ? undefined : p.surface,
+                },
                 selected && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
                 pressed && !selected && styles.dayPressed,
               ]}
             >
               <Text
-                style={[styles.dayLabel, selected && { color: accentColor }]}
+                style={[
+                  styles.dayLabel,
+                  { color: selected ? accentColor : p.textMuted },
+                ]}
               >
                 {DAY_LABELS[date.getDay()]}
               </Text>
-              <Text style={[styles.dayNumber, selected && { color: colors.text }]}>
+              <Text style={[styles.dayNumber, { color: p.text }]}>
                 {date.getDate()}
               </Text>
               {hasSessions && (
@@ -103,13 +115,13 @@ export function StudyCalendar({
           );
         })}
       </ScrollView>
-      <View style={styles.selectedDayInfo}>
+      <View style={[styles.selectedDayInfo, { borderTopColor: p.border }]}>
         <Text style={[styles.summaryLabel, { color: accentColor }]}>
           {tasksCountForSelectedDay} task{tasksCountForSelectedDay === 1 ? '' : 's'}
           {deadlineCount > 0 && ` · ${deadlineCount} deadline${deadlineCount === 1 ? '' : 's'}`}
         </Text>
         {firstDeadline && (
-          <Text style={styles.previewLabel} numberOfLines={1}>
+          <Text style={[styles.previewLabel, { color: p.textSecondary }]} numberOfLines={1}>
             {firstDeadline.title}
           </Text>
         )}
@@ -130,11 +142,9 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.label,
-    color: colors.textMuted,
   },
   weekRange: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   daysRow: {
     gap: spacing.sm,
@@ -144,7 +154,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
     borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -153,11 +162,9 @@ const styles = StyleSheet.create({
   },
   dayLabel: {
     ...typography.captionStrong,
-    color: colors.textMuted,
   },
   dayNumber: {
     ...typography.bodyStrong,
-    color: colors.text,
   },
   dot: {
     marginTop: 2,
@@ -175,14 +182,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   summaryLabel: {
     ...typography.captionStrong,
   },
   previewLabel: {
     ...typography.caption,
-    color: colors.textSecondary,
     marginTop: 2,
   },
 });

@@ -2,15 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Animated,
   Modal,
+  StyleSheet,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { theme } from '@/lib/theme';
 import { usePomodoroTimer } from '@/hooks/usePomodoroTimer';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import {
@@ -20,18 +19,51 @@ import {
   type StudyMethodCategory,
   type StudyMethod,
 } from '@/data/studyMethods';
+import { STUDY_CONTENT_LIBRARY } from '@/data/studyContentLibrary';
+import { useStudyContent } from '@/hooks/useStudyContent';
 import type { Deadline } from '@/lib/deadlineStorage';
 import { getUpcomingDeadlines } from '@/lib/deadlineStorage';
-
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+import { darkPalette } from '@/lib/appearancePalette';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { createStudentDashboardStyles } from '@/components/mode/studentDashboardStyles';
+import {
+  STUDY_SUBJECT_LABELS,
+  type CustomStudySet,
+  type StudyContentMode,
+  type StudyContentSet,
+  type StudySubject,
+} from '@/types/studyContent';
 
 function formatDeadlineDate(dateStr: string): string {
   const d = new Date(dateStr + 'T12:00:00');
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function newCustomSetId(): string {
+  return `custom-study-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const CONTENT_MODE_OPTIONS: { id: StudyContentMode; label: string }[] = [
+  { id: 'flashcards', label: 'Flashcards' },
+  { id: 'quiz', label: 'Quiz' },
+  { id: 'guide', label: 'Study Guide' },
+  { id: 'custom', label: 'Custom' },
+];
+
+const SUBJECT_OPTIONS: { id: StudySubject; label: string }[] = [
+  { id: 'biology', label: 'Biology' },
+  { id: 'chemistry', label: 'Chemistry' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'history', label: 'History' },
+  { id: 'math', label: 'Math' },
+  { id: 'psychology', label: 'Psychology' },
+  { id: 'computer_science', label: 'Computer Science' },
+];
+
 interface StudentDashboardSectionProps {
   accentColor: string;
+  palette?: AppearancePalette;
+  isDark?: boolean;
   sessionsToday?: number;
   onStudySessionComplete?: (methodId?: string) => void;
   selectedStudyDate?: Date;
@@ -43,6 +75,8 @@ interface StudentDashboardSectionProps {
 
 export function StudentDashboardSection({
   accentColor,
+  palette: paletteProp,
+  isDark: isDarkProp,
   sessionsToday = 0,
   onStudySessionComplete,
   selectedStudyDate = new Date(),
@@ -60,16 +94,57 @@ export function StudentDashboardSection({
   const [deadlineTitle, setDeadlineTitle] = useState('');
   const [deadlineDateStr, setDeadlineDateStr] = useState('');
   const [deadlineNote, setDeadlineNote] = useState('');
+  const [contentMode, setContentMode] = useState<StudyContentMode>('flashcards');
+  const [contentSearch, setContentSearch] = useState('');
+  const [contentSubject, setContentSubject] = useState<StudySubject | 'all'>('all');
+  const [selectedContentId, setSelectedContentId] = useState<string | null>(null);
+  const [flashReveal, setFlashReveal] = useState(false);
+  const [flashIndex, setFlashIndex] = useState(0);
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [quizCorrect, setQuizCorrect] = useState(0);
+  const [quizAnswered, setQuizAnswered] = useState(false);
+  const [contentEditorOpen, setContentEditorOpen] = useState(false);
+  const [editingCustomContent, setEditingCustomContent] = useState<CustomStudySet | null>(null);
+  const [editorTitle, setEditorTitle] = useState('');
+  const [editorTopic, setEditorTopic] = useState('');
+  const [editorSubject, setEditorSubject] = useState<StudySubject>('biology');
+  const [editorRaw, setEditorRaw] = useState('');
   const prevPhaseRef = useRef<'work' | 'break'>('work');
   const prevCompletedRef = useRef(0);
   const selectionScale = useRef(new Animated.Value(1)).current;
   const plannerOpacity = useRef(new Animated.Value(1)).current;
+  const { customSets, upsertSet, removeSet } = useStudyContent();
 
   const selectedDateStr = selectedStudyDate.toISOString().slice(0, 10);
   const upcomingDeadlines = getUpcomingDeadlines(deadlines, selectedDateStr);
+  const palette = paletteProp ?? darkPalette;
+  const isDark = isDarkProp ?? true;
+  const styles = React.useMemo(
+    () => createStudentDashboardStyles(palette, isDark),
+    [palette, isDark]
+  );
 
   const methodsForCategory = getStudyMethodsByCategory(selectedCategory);
   const selectedMethod = getStudyMethodById(selectedMethodId);
+  const visiblePremade = STUDY_CONTENT_LIBRARY.filter((set) => {
+    const modeMatch = contentMode === 'custom' ? false : set.mode === contentMode;
+    const subjectMatch = contentSubject === 'all' ? true : set.subject === contentSubject;
+    const q = contentSearch.trim().toLowerCase();
+    const text = `${set.title} ${set.topic} ${set.subject} ${set.tags.join(' ')}`.toLowerCase();
+    const searchMatch = q.length === 0 ? true : text.includes(q);
+    return modeMatch && subjectMatch && searchMatch;
+  });
+  const visibleCustom = customSets.filter((set) => {
+    const modeMatch = contentMode === 'custom' ? true : set.mode === contentMode;
+    const subjectMatch = contentSubject === 'all' ? true : set.subject === contentSubject;
+    const q = contentSearch.trim().toLowerCase();
+    const text = `${set.title} ${set.topic} ${set.subject}`.toLowerCase();
+    const searchMatch = q.length === 0 ? true : text.includes(q);
+    return modeMatch && subjectMatch && searchMatch;
+  });
+  const selectedPremade = visiblePremade.find((s) => s.id === selectedContentId) ?? null;
+  const selectedCustom = visibleCustom.find((s) => s.id === selectedContentId) ?? null;
+  const selectedContent = (selectedCustom as CustomStudySet | null) ?? (selectedPremade as StudyContentSet | null);
 
   const { config, state, start, pause, reset, updateConfig, timeLabel } = usePomodoroTimer({
     workMinutes: selectedMethod?.timerConfig?.workMinutes ?? 25,
@@ -84,6 +159,14 @@ export function StudentDashboardSection({
       setBreakMinutes(String(selectedMethod.timerConfig.breakMinutes));
     }
   }, [selectedMethod?.id]);
+
+  useEffect(() => {
+    setFlashIndex(0);
+    setFlashReveal(false);
+    setQuizIndex(0);
+    setQuizCorrect(0);
+    setQuizAnswered(false);
+  }, [selectedContentId, contentMode]);
 
   // Detect work block completion: phase transition to break + completedWorkSessions increased
   useEffect(() => {
@@ -131,6 +214,110 @@ export function StudentDashboardSection({
       duration: 180,
       useNativeDriver: true,
     }).start();
+  };
+
+  const recommendedMethodId =
+    contentMode === 'flashcards'
+      ? 'review_flashcard'
+      : contentMode === 'quiz'
+        ? 'exam_timed'
+        : contentMode === 'guide'
+          ? 'deep_reading'
+          : 'pomodoro_classic';
+
+  const recommendedMethod = getStudyMethodById(recommendedMethodId);
+
+  const applyRecommendedAndStart = () => {
+    const rec = recommendedMethod;
+    if (rec) {
+      setSelectedCategory(rec.category);
+      handleSelectMethod(rec.id);
+      if (rec.timerConfig) {
+        updateConfig(rec.timerConfig);
+        setWorkMinutes(String(rec.timerConfig.workMinutes));
+        setBreakMinutes(String(rec.timerConfig.breakMinutes));
+      }
+    }
+    start();
+  };
+
+  const openCreateCustomSet = () => {
+    setEditingCustomContent(null);
+    setEditorTitle('');
+    setEditorTopic('');
+    setEditorSubject('biology');
+    setEditorRaw('');
+    setContentEditorOpen(true);
+  };
+
+  const openEditCustomSet = (set: CustomStudySet) => {
+    setEditingCustomContent(set);
+    setEditorTitle(set.title);
+    setEditorTopic(set.topic);
+    setEditorSubject(set.subject);
+    if (set.mode === 'flashcards' && set.flashcards) {
+      setEditorRaw(set.flashcards.map((c) => `${c.front}|${c.back}`).join('\n'));
+    } else if (set.mode === 'quiz' && set.quiz) {
+      setEditorRaw(
+        set.quiz
+          .map((q) => `${q.prompt}|${q.choices.join('|')}|${q.correctIndex + 1}`)
+          .join('\n')
+      );
+    } else if (set.mode === 'guide' && set.guide) {
+      setEditorRaw(set.guide.map((g) => `${g.heading}::${g.body}`).join('\n'));
+    } else {
+      setEditorRaw('');
+    }
+    setContentEditorOpen(true);
+  };
+
+  const saveCustomSet = async () => {
+    const title = editorTitle.trim();
+    if (!title) return;
+    const lines = editorRaw
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const now = new Date().toISOString();
+    const base: CustomStudySet = {
+      id: editingCustomContent?.id ?? newCustomSetId(),
+      mode: contentMode,
+      title,
+      topic: editorTopic.trim() || title,
+      subject: editorSubject,
+      summary: `Custom ${contentMode} set`,
+      createdAt: editingCustomContent?.createdAt ?? now,
+      updatedAt: now,
+    };
+    if (contentMode === 'flashcards' || contentMode === 'custom') {
+      base.flashcards = lines.map((line) => {
+        const [front, back] = line.split('|');
+        return { front: (front ?? '').trim(), back: (back ?? '').trim() };
+      });
+    } else if (contentMode === 'quiz') {
+      base.quiz = lines
+        .map((line) => {
+          const parts = line.split('|').map((x) => x.trim());
+          if (parts.length < 4) return null;
+          const prompt = parts[0];
+          const choiceParts = parts.slice(1, parts.length - 1);
+          const rawCorrect = Number(parts[parts.length - 1]) || 1;
+          return {
+            prompt,
+            choices: choiceParts,
+            correctIndex: Math.max(0, Math.min(choiceParts.length - 1, rawCorrect - 1)),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x != null);
+    } else if (contentMode === 'guide') {
+      base.guide = lines.map((line) => {
+        const [heading, body] = line.split('::');
+        return { heading: (heading ?? '').trim(), body: (body ?? '').trim() };
+      });
+    }
+    await upsertSet(base);
+    setSelectedContentId(base.id);
+    setContentEditorOpen(false);
   };
 
   return (
@@ -184,7 +371,7 @@ export function StudentDashboardSection({
               styles.methodCard,
               active && {
                 borderColor: accentColor,
-                backgroundColor: colors.surfaceElevated,
+                backgroundColor: palette.surfaceElevated,
                 borderWidth: 2,
                 shadowColor: accentColor,
                 shadowOffset: { width: 0, height: 0 },
@@ -217,6 +404,237 @@ export function StudentDashboardSection({
           })}
         </ScrollView>
       )}
+
+      <View style={styles.contentCard}>
+        <Text style={styles.contentHeaderTitle}>Study Content</Text>
+        <Text style={styles.contentHeaderSub}>
+          Pick mode + set, then jump straight into a matching timer.
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeRow}>
+          {CONTENT_MODE_OPTIONS.map((m) => {
+            const active = m.id === contentMode;
+            return (
+              <Pressable
+                key={m.id}
+                onPress={() => setContentMode(m.id)}
+                style={[
+                  styles.modeChip,
+                  active && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
+                ]}
+              >
+                <Text style={[styles.modeChipLabel, active && { color: accentColor }]}>{m.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <TextInput
+          placeholder="Search topics (Finance 101, biology cells, algebra...)"
+          placeholderTextColor={palette.textMuted}
+          value={contentSearch}
+          onChangeText={setContentSearch}
+          style={styles.contentSearchInput}
+        />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subjectRow}>
+          <Pressable
+            onPress={() => setContentSubject('all')}
+            style={[
+              styles.modeChip,
+              contentSubject === 'all' && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
+            ]}
+          >
+            <Text style={[styles.modeChipLabel, contentSubject === 'all' && { color: accentColor }]}>All</Text>
+          </Pressable>
+          {SUBJECT_OPTIONS.map((s) => (
+            <Pressable
+              key={s.id}
+              onPress={() => setContentSubject(s.id)}
+              style={[
+                styles.modeChip,
+                contentSubject === s.id && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
+              ]}
+            >
+              <Text style={[styles.modeChipLabel, contentSubject === s.id && { color: accentColor }]}>
+                {s.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {contentMode === 'custom' && (
+          <Pressable
+            style={[styles.applyBtn, { borderColor: accentColor, alignSelf: 'flex-start', marginBottom: 8 }]}
+            onPress={openCreateCustomSet}
+          >
+            <Text style={[styles.applyBtnLabel, { color: accentColor }]}>Create custom set</Text>
+          </Pressable>
+        )}
+
+        {[...visibleCustom, ...visiblePremade].slice(0, 12).map((set) => {
+          const active = selectedContentId === set.id;
+          const isCustomSet = 'createdAt' in set;
+          const countLabel =
+            set.mode === 'flashcards'
+              ? `${set.flashcards?.length ?? 0} cards`
+              : set.mode === 'quiz'
+                ? `${set.quiz?.length ?? 0} questions`
+                : `${set.guide?.length ?? 0} sections`;
+          return (
+            <View
+              key={set.id}
+              style={[
+                styles.contentSetRow,
+                active && { borderColor: accentColor, backgroundColor: palette.surfaceElevated },
+              ]}
+            >
+              <Pressable style={styles.contentSetMain} onPress={() => setSelectedContentId(set.id)}>
+                <Text style={styles.contentSetTitle}>{set.title}</Text>
+                <Text style={styles.contentSetMeta}>
+                  {STUDY_SUBJECT_LABELS[set.subject]} · {countLabel}
+                </Text>
+                <Text style={styles.contentSetSummary} numberOfLines={2}>
+                  {set.summary ?? set.topic}
+                </Text>
+              </Pressable>
+              {isCustomSet && (
+                <>
+                  <Pressable style={styles.tinyActionBtn} onPress={() => openEditCustomSet(set as CustomStudySet)}>
+                    <Text style={styles.tinyActionLabel}>Edit</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.tinyActionBtn}
+                    onPress={async () => {
+                      await removeSet(set.id);
+                      if (selectedContentId === set.id) setSelectedContentId(null);
+                    }}
+                  >
+                    <Text style={[styles.tinyActionLabel, { color: '#f87171' }]}>Del</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          );
+        })}
+        {visiblePremade.length + visibleCustom.length === 0 && (
+          <Text style={styles.emptyContentLabel}>No content found. Try another search.</Text>
+        )}
+
+        {selectedContent && (
+          <>
+            <View style={styles.startRow}>
+              <Text style={styles.startTitle}>
+                Suggested timer: {recommendedMethod?.name ?? 'Classic 25/5'}
+              </Text>
+              <Text style={styles.startSub}>
+                {recommendedMethod?.description ?? 'Start focused and track the session automatically.'}
+              </Text>
+              <Pressable
+                style={[styles.startBtn, { borderColor: accentColor, backgroundColor: accentColor }]}
+                onPress={applyRecommendedAndStart}
+              >
+                <Text style={styles.startBtnLabel}>Use suggestion & start</Text>
+              </Pressable>
+            </View>
+
+            {contentMode === 'flashcards' && selectedContent.flashcards && selectedContent.flashcards.length > 0 && (
+              <View style={styles.contentViewer}>
+                <Text style={styles.viewerTitle}>
+                  Card {flashIndex + 1}/{selectedContent.flashcards.length}
+                </Text>
+                <Text style={styles.viewerBody}>
+                  {flashReveal
+                    ? selectedContent.flashcards[flashIndex].back
+                    : selectedContent.flashcards[flashIndex].front}
+                </Text>
+                <View style={styles.viewerActions}>
+                  <Pressable
+                    style={styles.viewerActionBtn}
+                    onPress={() => setFlashIndex((i) => Math.max(0, i - 1))}
+                  >
+                    <Text style={styles.viewerActionLabel}>Previous</Text>
+                  </Pressable>
+                  <Pressable style={styles.viewerActionBtn} onPress={() => setFlashReveal((v) => !v)}>
+                    <Text style={styles.viewerActionLabel}>{flashReveal ? 'Show front' : 'Reveal back'}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.viewerActionBtn}
+                    onPress={() =>
+                      setFlashIndex((i) => Math.min(selectedContent.flashcards!.length - 1, i + 1))
+                    }
+                  >
+                    <Text style={styles.viewerActionLabel}>Next</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {contentMode === 'quiz' && selectedContent.quiz && selectedContent.quiz.length > 0 && (
+              <View style={styles.contentViewer}>
+                <Text style={styles.viewerTitle}>
+                  Q{quizIndex + 1}/{selectedContent.quiz.length}
+                </Text>
+                <Text style={styles.viewerBody}>{selectedContent.quiz[quizIndex].prompt}</Text>
+                {selectedContent.quiz[quizIndex].choices.map((choice, idx) => (
+                  <Pressable
+                    key={`${quizIndex}-${idx}`}
+                    style={[
+                      styles.quizChoiceBtn,
+                      quizAnswered &&
+                        idx === selectedContent.quiz![quizIndex].correctIndex && {
+                          borderColor: accentColor,
+                        },
+                    ]}
+                    onPress={() => {
+                      if (quizAnswered) return;
+                      if (idx === selectedContent.quiz![quizIndex].correctIndex) {
+                        setQuizCorrect((c) => c + 1);
+                      }
+                      setQuizAnswered(true);
+                    }}
+                  >
+                    <Text style={styles.quizChoiceLabel}>{choice}</Text>
+                  </Pressable>
+                ))}
+                <Text style={styles.quizScoreLabel}>
+                  Score: {quizCorrect}/{selectedContent.quiz.length}
+                </Text>
+                <View style={styles.viewerActions}>
+                  <Pressable
+                    style={styles.viewerActionBtn}
+                    onPress={() => {
+                      if (quizIndex <= 0) return;
+                      setQuizIndex((i) => i - 1);
+                      setQuizAnswered(false);
+                    }}
+                  >
+                    <Text style={styles.viewerActionLabel}>Previous</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.viewerActionBtn}
+                    onPress={() => {
+                      if (quizIndex >= selectedContent.quiz!.length - 1) return;
+                      setQuizIndex((i) => i + 1);
+                      setQuizAnswered(false);
+                    }}
+                  >
+                    <Text style={styles.viewerActionLabel}>Next</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {contentMode === 'guide' && selectedContent.guide && selectedContent.guide.length > 0 && (
+              <View style={styles.contentViewer}>
+                {selectedContent.guide.map((sec, i) => (
+                  <View key={`${sec.heading}-${i}`} style={{ marginBottom: 10 }}>
+                    <Text style={styles.viewerTitle}>{sec.heading}</Text>
+                    <Text style={styles.viewerBody}>{sec.body}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </>
+        )}
+      </View>
 
       <Animated.View
         style={[
@@ -281,7 +699,7 @@ export function StudentDashboardSection({
                     </Pressable>
                   )}
                   <Pressable style={styles.timerBtn} onPress={reset}>
-                    <MaterialIcons name="replay" size={18} color={colors.textSecondary} />
+                    <MaterialIcons name="replay" size={18} color={palette.textSecondary} />
                     <Text style={styles.timerBtnLabel}>Reset</Text>
                   </Pressable>
                 </View>
@@ -298,7 +716,7 @@ export function StudentDashboardSection({
                     keyboardType="numeric"
                     style={[styles.customInput, { borderColor: accentColor }]}
                     placeholder="25"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={palette.textMuted}
                   />
                 </View>
                 <View style={styles.customField}>
@@ -309,7 +727,7 @@ export function StudentDashboardSection({
                     keyboardType="numeric"
                     style={[styles.customInput, { borderColor: accentColor }]}
                     placeholder="5"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={palette.textMuted}
                   />
                 </View>
                 <Pressable
@@ -376,11 +794,93 @@ export function StudentDashboardSection({
                   <Text style={styles.deadlineNote} numberOfLines={1}>{d.note}</Text>
                 ) : null}
               </View>
-              <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+              <MaterialIcons name="chevron-right" size={18} color={palette.textMuted} />
             </Pressable>
           ))
         )}
       </View>
+
+      <Modal visible={contentEditorOpen} transparent animationType="fade">
+        <View style={styles.deadlineModalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setContentEditorOpen(false)} />
+          <View style={styles.deadlineModalContent}>
+            <Text style={styles.deadlineModalTitle}>
+              {editingCustomContent ? 'Edit custom set' : 'New custom set'}
+            </Text>
+            <TextInput
+              style={[styles.deadlineInput, { borderColor: accentColor }]}
+              placeholder="Title"
+              placeholderTextColor={palette.textMuted}
+              value={editorTitle}
+              onChangeText={setEditorTitle}
+            />
+            <TextInput
+              style={[styles.deadlineInput, { borderColor: accentColor }]}
+              placeholder="Topic"
+              placeholderTextColor={palette.textMuted}
+              value={editorTopic}
+              onChangeText={setEditorTopic}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subjectRow}>
+              {SUBJECT_OPTIONS.map((s) => (
+                <Pressable
+                  key={s.id}
+                  style={[
+                    styles.modeChip,
+                    editorSubject === s.id && { backgroundColor: `${accentColor}33`, borderColor: accentColor },
+                  ]}
+                  onPress={() => setEditorSubject(s.id)}
+                >
+                  <Text style={[styles.modeChipLabel, editorSubject === s.id && { color: accentColor }]}>
+                    {s.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <TextInput
+              style={[styles.deadlineInput, styles.deadlineNoteInput, { borderColor: accentColor, minHeight: 90 }]}
+              placeholder={
+                contentMode === 'flashcards' || contentMode === 'custom'
+                  ? 'One card per line: Front|Back'
+                  : contentMode === 'quiz'
+                    ? 'One question per line: Prompt|A|B|C|D|Correct(1-4)'
+                    : 'One section per line: Heading::Body'
+              }
+              placeholderTextColor={palette.textMuted}
+              value={editorRaw}
+              onChangeText={setEditorRaw}
+              multiline
+            />
+            <View style={styles.deadlineModalActions}>
+              {editingCustomContent ? (
+                <Pressable
+                  style={[styles.deadlineModalBtn, styles.deadlineDeleteBtn]}
+                  onPress={async () => {
+                    await removeSet(editingCustomContent.id);
+                    setContentEditorOpen(false);
+                  }}
+                >
+                  <Text style={styles.deadlineDeleteLabel}>Delete</Text>
+                </Pressable>
+              ) : null}
+              <View style={styles.deadlineModalRight}>
+                <Pressable
+                  style={[styles.deadlineModalBtn, { borderColor: palette.border }]}
+                  onPress={() => setContentEditorOpen(false)}
+                >
+                  <Text style={styles.deadlineCancelLabel}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.deadlineModalBtn, { backgroundColor: accentColor }]}
+                  onPress={saveCustomSet}
+                >
+                  <Text style={styles.deadlineSaveLabel}>Save</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={editingDeadline != null} transparent animationType="fade">
         <View style={styles.deadlineModalBackdrop}>
@@ -392,21 +892,21 @@ export function StudentDashboardSection({
             <TextInput
               style={[styles.deadlineInput, { borderColor: accentColor }]}
               placeholder="Title"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={deadlineTitle}
               onChangeText={setDeadlineTitle}
             />
             <TextInput
               style={[styles.deadlineInput, { borderColor: accentColor }]}
               placeholder="Date (YYYY-MM-DD)"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={deadlineDateStr}
               onChangeText={setDeadlineDateStr}
             />
             <TextInput
               style={[styles.deadlineInput, styles.deadlineNoteInput, { borderColor: accentColor }]}
               placeholder="Note (optional)"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={deadlineNote}
               onChangeText={setDeadlineNote}
               multiline
@@ -425,7 +925,7 @@ export function StudentDashboardSection({
               ) : null}
               <View style={styles.deadlineModalRight}>
                 <Pressable
-                  style={[styles.deadlineModalBtn, { borderColor: colors.border }]}
+                  style={[styles.deadlineModalBtn, { borderColor: palette.border }]}
                   onPress={() => setEditingDeadline(null)}
                 >
                   <Text style={styles.deadlineCancelLabel}>Cancel</Text>
@@ -454,308 +954,3 @@ export function StudentDashboardSection({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    marginTop: spacing.section,
-  },
-  sectionTitle: {
-    ...typography.label,
-    marginBottom: spacing.sm,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  categoryChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  categoryChipLabel: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-  },
-  methodRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  methodCard: {
-    width: 200,
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
-  methodName: {
-    ...typography.bodyStrong,
-    color: colors.text,
-    marginBottom: spacing.xs,
-  },
-  methodDesc: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  plannerCard: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
-  plannerCardActive: {
-    borderColor: colors.border,
-  },
-  plannerHeader: {
-    marginBottom: spacing.md,
-  },
-  plannerTitle: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
-  plannerStatus: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  plannerSubtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  plannerHint: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-  sessionInProgressHint: {
-    ...typography.caption,
-    marginTop: spacing.md,
-  },
-  customRowDimmed: {
-    opacity: 0.85,
-  },
-  pomodoroContent: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-    alignItems: 'center',
-  },
-  sessionCompleteBanner: {
-    marginBottom: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  sessionCompleteTitle: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
-  sessionCompleteSub: {
-    ...typography.captionStrong,
-    marginTop: 2,
-  },
-  pomodoroInfo: {
-    flex: 1,
-  },
-  timerSectionLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginBottom: 2,
-  },
-  timerLabel: {
-    ...typography.h2,
-    color: colors.text,
-  },
-  timerPhase: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  timerSessionsToday: {
-    ...typography.captionStrong,
-    marginTop: 2,
-  },
-  timerActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.sm,
-  },
-  timerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  timerBtnLabel: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-  },
-  customRow: {
-    marginTop: spacing.lg,
-  },
-  customLabel: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-    marginBottom: spacing.xs,
-  },
-  customInputs: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  customField: {
-    flex: 1,
-  },
-  customFieldLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginBottom: 2,
-  },
-  customInput: {
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    ...typography.caption,
-    color: colors.text,
-  },
-  applyBtn: {
-    borderWidth: 1,
-    borderRadius: borderRadius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  applyBtnLabel: {
-    ...typography.captionStrong,
-  },
-  deadlinesCard: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
-  deadlinesHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  deadlinesTitle: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
-  addDeadlineBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderWidth: 1,
-    borderRadius: borderRadius.full,
-  },
-  addDeadlineLabel: {
-    ...typography.captionStrong,
-  },
-  deadlinesEmpty: {
-    ...typography.caption,
-    color: colors.textMuted,
-    paddingVertical: spacing.md,
-  },
-  deadlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  deadlineContent: {
-    flex: 1,
-  },
-  deadlineTitle: {
-    ...typography.body,
-    color: colors.text,
-  },
-  deadlineDate: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  deadlineNote: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  deadlineModalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  deadlineModalContent: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  deadlineModalTitle: {
-    ...typography.h3,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  deadlineInput: {
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    ...typography.body,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  deadlineNoteInput: {
-    minHeight: 56,
-  },
-  deadlineModalActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.md,
-  },
-  deadlineModalRight: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  deadlineModalBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.md,
-  },
-  deadlineDeleteBtn: {
-    borderWidth: 1,
-    borderColor: colors.error,
-  },
-  deadlineDeleteLabel: {
-    ...typography.captionStrong,
-    color: colors.error,
-  },
-  deadlineCancelLabel: {
-    ...typography.captionStrong,
-    color: colors.textSecondary,
-  },
-  deadlineSaveLabel: {
-    ...typography.captionStrong,
-    color: colors.text,
-  },
-});

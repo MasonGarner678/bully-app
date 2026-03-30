@@ -22,12 +22,18 @@ export const STORAGE_KEYS = {
   studySessions: `${KEY_PREFIX}studySessions`,
   /** Student deadlines: array of { id, title, dateStr, note? }. */
   deadlines: `${KEY_PREFIX}deadlines`,
+  /** Student mode custom study content sets. */
+  studyContentCustom: `${KEY_PREFIX}studyContentCustomV1`,
   /** Finance Mode: budget, manual transactions, finance streak (local; Supabase-ready shape). */
   financeState: `${KEY_PREFIX}financeStateV1`,
+  /** Finance Mode: planned shopping list (needs vs wants, estimates). */
+  shoppingList: `${KEY_PREFIX}shoppingListV1`,
   /** Cross-mode discipline: check-ins, gym session outcomes, cached daily scores. */
   disciplineState: `${KEY_PREFIX}disciplineStateV1`,
   /** 'light' | 'dark' — light is default */
   appearance: `${KEY_PREFIX}appearance`,
+  /** Achievement unlock timestamps (ISO) keyed by achievement id */
+  achievementsUnlockedAt: `${KEY_PREFIX}achievementsUnlockedAtV1`,
 } as const;
 
 export type AppearancePreference = 'light' | 'dark';

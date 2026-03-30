@@ -5,6 +5,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Task } from '@/data/mock';
+import { notifyAchievementProgressChanged } from '@/lib/achievementEvents';
 import { STORAGE_KEYS } from '@/lib/storage';
 import type { ModeId } from '@/data/modes';
 import { getModeById } from '@/data/modes';
@@ -26,6 +27,7 @@ export async function getTasksForDate(dateStr: string): Promise<Task[] | null> {
 
 export async function setTasksForDate(dateStr: string, tasks: Task[]): Promise<void> {
   await AsyncStorage.setItem(taskKey(dateStr), JSON.stringify(tasks));
+  notifyAchievementProgressChanged();
 }
 
 /** Today's date in YYYY-MM-DD for storage key. */

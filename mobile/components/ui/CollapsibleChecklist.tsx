@@ -17,6 +17,10 @@ interface CollapsibleChecklistProps {
   progress: number;
   fillColor: string;
   accentColor: string;
+  /** Progress track (defaults theme border). */
+  trackColor?: string;
+  /** Counter text next to title (defaults theme secondary). */
+  metaColor?: string;
   collapsible?: boolean;
   defaultExpanded?: boolean;
   /** Smooth height change when expanding/collapsing (LayoutAnimation). */
@@ -31,6 +35,8 @@ export function CollapsibleChecklist({
   progress,
   fillColor,
   accentColor,
+  trackColor = colors.border,
+  metaColor = colors.textSecondary,
   collapsible = false,
   defaultExpanded = true,
   animateCollapse = false,
@@ -51,7 +57,7 @@ export function CollapsibleChecklist({
         {title}
       </Text>
       <View style={styles.headerRight}>
-        <Text style={styles.meta}>
+        <Text style={[styles.meta, { color: metaColor }]}>
           {completedCount}/{totalCount}
           {completedCount === totalCount && totalCount > 0 ? ' ✓' : ''}
         </Text>
@@ -79,6 +85,7 @@ export function CollapsibleChecklist({
       <ProgressBar
         progress={progress}
         fillColor={progress >= 100 ? colors.success : fillColor}
+        backgroundColor={trackColor}
         style={styles.bar}
       />
       {(!collapsible || expanded) && children}
@@ -107,7 +114,6 @@ const styles = StyleSheet.create({
   },
   meta: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   chevron: {
     marginLeft: spacing.xs,

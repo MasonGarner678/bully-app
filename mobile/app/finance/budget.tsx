@@ -17,13 +17,15 @@ import { useFinance } from '@/hooks/useFinance';
 import { allCategories } from '@/lib/financeStorage';
 import { getModeById } from '@/data/modes';
 import { theme } from '@/lib/theme';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
-const { colors, spacing, borderRadius, typography } = theme;
+const { spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
 const ACCENT = MONEY?.secondaryColor ?? MONEY?.color ?? '#22c55e';
 
 export default function BudgetSetupScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { state, loading, setMonthlyBudget, setCategoryCaps, addCustomCategory, refresh } = useFinance();
   const [total, setTotal] = useState('');
   const [caps, setCaps] = useState<Record<string, string>>({});
@@ -66,8 +68,8 @@ export default function BudgetSetupScreen() {
 
   if (loading || !state) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <Text style={styles.loading}>Loading…</Text>
+      <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
+        <Text style={[styles.loading, { color: palette.textMuted }]}>Loading…</Text>
       </SafeAreaView>
     );
   }
@@ -75,33 +77,40 @@ export default function BudgetSetupScreen() {
   const cats = allCategories(state);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.back}>
-            <MaterialIcons name="arrow-back" size={24} color={colors.text} />
+            <MaterialIcons name="arrow-back" size={24} color={palette.text} />
           </Pressable>
-          <Text style={styles.title}>Budget & goals</Text>
+          <Text style={[styles.title, { color: palette.text }]}>Budget & goals</Text>
         </View>
 
         <ScrollView
-          style={styles.scroll}
+          style={[styles.scroll, { backgroundColor: palette.background }]}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.intro}>
+          <Text style={[styles.intro, { color: palette.textSecondary }]}>
             Set your monthly ceiling. Category caps are optional — use them as mini-goals.
           </Text>
 
-          <Text style={styles.label}>Monthly budget total</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Monthly budget total</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
             keyboardType="decimal-pad"
             placeholder="3000"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={total}
             onChangeText={setTotal}
           />
@@ -109,15 +118,22 @@ export default function BudgetSetupScreen() {
           <Text style={[styles.sectionTitle, { color: ACCENT }]}>CATEGORY CAPS (OPTIONAL)</Text>
           {cats.map((c) => (
             <View key={c.id} style={styles.row}>
-              <Text style={styles.catName}>
+              <Text style={[styles.catName, { color: palette.text }]}>
                 {c.name}
                 {c.isCustom ? ' · custom' : ''}
               </Text>
               <TextInput
-                style={styles.capInput}
+                style={[
+                  styles.capInput,
+                  {
+                    backgroundColor: palette.card,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
                 keyboardType="decimal-pad"
                 placeholder="—"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={palette.textMuted}
                 value={caps[c.id] ?? ''}
                 onChangeText={(t) => setCaps((prev) => ({ ...prev, [c.id]: t }))}
               />
@@ -127,9 +143,17 @@ export default function BudgetSetupScreen() {
           <Text style={[styles.sectionTitle, { color: ACCENT }]}>NEW CUSTOM CATEGORY</Text>
           <View style={styles.addRow}>
             <TextInput
-              style={[styles.input, styles.flex1]}
+              style={[
+                styles.input,
+                styles.flex1,
+                {
+                  backgroundColor: palette.card,
+                  borderColor: palette.border,
+                  color: palette.text,
+                },
+              ]}
               placeholder="Name"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={newCat}
               onChangeText={setNewCat}
             />
@@ -137,7 +161,7 @@ export default function BudgetSetupScreen() {
               onPress={onAddCategory}
               style={[styles.addBtn, { backgroundColor: ACCENT }]}
             >
-              <Text style={styles.addBtnText}>Add</Text>
+              <Text style={[styles.addBtnText, { color: '#fafafa' }]}>Add</Text>
             </Pressable>
           </View>
 
@@ -153,9 +177,9 @@ export default function BudgetSetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1 },
   flex: { flex: 1 },
-  loading: { ...typography.body, color: colors.textMuted, padding: spacing.lg },
+  loading: { ...typography.body, padding: spacing.lg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,18 +188,15 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   back: { padding: spacing.xs },
-  title: { ...typography.h2, color: colors.text, flex: 1 },
+  title: { ...typography.h2, flex: 1 },
   scroll: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  intro: { ...typography.body, color: colors.textSecondary, marginBottom: spacing.lg },
-  label: { ...typography.captionStrong, color: colors.textMuted, marginBottom: spacing.xs },
+  intro: { ...typography.body, marginBottom: spacing.lg },
+  label: { ...typography.captionStrong, marginBottom: spacing.xs },
   input: {
-    backgroundColor: colors.card,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.md,
-    color: colors.text,
     ...typography.body,
     marginBottom: spacing.lg,
   },
@@ -187,15 +208,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     gap: spacing.md,
   },
-  catName: { ...typography.body, color: colors.text, flex: 1 },
+  catName: { ...typography.body, flex: 1 },
   capInput: {
     width: 100,
-    backgroundColor: colors.card,
     borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.sm,
-    color: colors.text,
     textAlign: 'right',
     ...typography.body,
   },
@@ -206,6 +224,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderRadius: borderRadius.md,
   },
-  addBtnText: { ...typography.bodyStrong, color: colors.text },
+  addBtnText: { ...typography.bodyStrong },
   saveBtn: { marginTop: spacing.lg },
 });

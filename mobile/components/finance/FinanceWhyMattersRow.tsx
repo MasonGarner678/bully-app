@@ -1,7 +1,10 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { darkPalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { spacing, typography } = theme;
 
 interface FinanceWhyMattersRowProps {
   label: string;
@@ -9,6 +12,8 @@ interface FinanceWhyMattersRowProps {
   subLabel?: string;
   subValue?: string;
   accentColor: string;
+  palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
 export function FinanceWhyMattersRow({
@@ -17,31 +22,40 @@ export function FinanceWhyMattersRow({
   subLabel,
   subValue,
   accentColor,
+  palette: paletteProp,
+  isDark: isDarkProp,
 }: FinanceWhyMattersRowProps) {
+  const palette = paletteProp ?? darkPalette;
+  const isDark = isDarkProp ?? true;
+
   return (
-    <View style={[styles.card, cardShadow]}>
-      <Text style={[styles.kicker, { color: accentColor }]}>WHY THIS MATTERS</Text>
-      <View style={styles.row}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={[styles.value, { color: accentColor }]}>{value}</Text>
-      </View>
-      {subLabel != null && subValue != null ? (
-        <View style={[styles.row, styles.subRow]}>
-          <Text style={styles.label}>{subLabel}</Text>
-          <Text style={styles.subValue}>{subValue}</Text>
+    <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark}>
+      <View style={styles.pad}>
+        <Text style={[styles.kicker, { color: accentColor }]}>WHY THIS MATTERS</Text>
+        <View style={styles.row}>
+          <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
+          <Text style={[styles.value, { color: accentColor }]}>{value}</Text>
         </View>
-      ) : null}
-    </View>
+        {subLabel != null && subValue != null ? (
+          <View
+            style={[
+              styles.row,
+              styles.subRow,
+              { borderTopColor: palette.border },
+            ]}
+          >
+            <Text style={[styles.label, { color: palette.textMuted }]}>{subLabel}</Text>
+            <Text style={[styles.subValue, { color: palette.textSecondary }]}>{subValue}</Text>
+          </View>
+        ) : null}
+      </View>
+    </ModeAccentCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
+  pad: {
     padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   kicker: { ...typography.label, marginBottom: spacing.sm },
   row: {
@@ -50,8 +64,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
   },
-  subRow: { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
-  label: { ...typography.caption, color: colors.textMuted, flex: 1 },
+  subRow: { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1 },
+  label: { ...typography.caption, flex: 1 },
   value: { ...typography.bodyStrong, textAlign: 'right', flexShrink: 0 },
-  subValue: { ...typography.captionStrong, color: colors.textSecondary, textAlign: 'right', flexShrink: 0 },
+  subValue: { ...typography.captionStrong, textAlign: 'right', flexShrink: 0 },
 });

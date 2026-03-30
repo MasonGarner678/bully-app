@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Platform } from 'react-native';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -9,6 +11,8 @@ interface FinanceRealityHeroCardProps {
   accentColor: string;
   surfaceColor?: string;
   messageColor?: string;
+  palette?: AppearancePalette;
+  isDark?: boolean;
 }
 
 /**
@@ -19,6 +23,8 @@ export function FinanceRealityHeroCard({
   accentColor,
   surfaceColor,
   messageColor,
+  palette,
+  isDark,
 }: FinanceRealityHeroCardProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(12)).current;
@@ -52,17 +58,20 @@ export function FinanceRealityHeroCard({
         }
       : { elevation: 6 };
 
-  return (
-    <Animated.View
-      style={[
-        styles.outer,
-        glow,
-        {
-          opacity,
-          transform: [{ translateY }],
-        },
-      ]}
-    >
+  const msg = messageColor ?? colors.text;
+
+  const framed =
+    palette != null && isDark != null ? (
+      <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark} radius={borderRadius.xl}>
+        <View style={styles.rowFrame}>
+          <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
+          <View style={styles.inner}>
+            <Text style={[styles.label, { color: accentColor }]}>REALITY CHECK</Text>
+            <Text style={[styles.message, { color: msg }]}>{message}</Text>
+          </View>
+        </View>
+      </ModeAccentCard>
+    ) : (
       <View
         style={[
           styles.card,
@@ -75,9 +84,23 @@ export function FinanceRealityHeroCard({
         <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
         <View style={styles.inner}>
           <Text style={[styles.label, { color: accentColor }]}>REALITY CHECK</Text>
-          <Text style={[styles.message, { color: messageColor ?? colors.text }]}>{message}</Text>
+          <Text style={[styles.message, { color: msg }]}>{message}</Text>
         </View>
       </View>
+    );
+
+  return (
+    <Animated.View
+      style={[
+        styles.outer,
+        glow,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
+      {framed}
     </Animated.View>
   );
 }
@@ -90,6 +113,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderRadius: borderRadius.xl,
     borderWidth: 1,
+    overflow: 'hidden',
+  },
+  rowFrame: {
+    flexDirection: 'row',
     overflow: 'hidden',
   },
   accentBar: {

@@ -18,6 +18,8 @@ export type HomeHeroBandProps = {
   dateLabel: string;
   /** Gym: today's plan name */
   focusLine?: string;
+  /** Gym: open exercise library from hero */
+  onGymExerciseSearch?: () => void;
   streakSlot: React.ReactNode;
 };
 
@@ -36,6 +38,7 @@ export function HomeHeroBand({
   sloganLine,
   dateLabel,
   focusLine,
+  onGymExerciseSearch,
   streakSlot,
 }: HomeHeroBandProps) {
   return (
@@ -58,6 +61,16 @@ export function HomeHeroBand({
             <Text style={[styles.modePillLabel, { color: accentColor }]}>{modeTitle}</Text>
             <MaterialIcons name="expand-more" size={16} color={accentColor} />
           </Pressable>
+          {onGymExerciseSearch ? (
+            <Pressable
+              onPress={onGymExerciseSearch}
+              hitSlop={12}
+              style={({ pressed }) => [styles.themeBtn, pressed && styles.pressed]}
+              accessibilityLabel="Search exercises"
+            >
+              <MaterialIcons name="search" size={22} color={accentColor} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={onToggleTheme}
             hitSlop={12}

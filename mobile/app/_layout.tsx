@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { AchievementProvider } from '@/contexts/AchievementContext';
 import { AppearanceProvider, useAppearance } from '@/contexts/AppearanceContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -43,6 +44,7 @@ function RootNavigation() {
           <Stack.Screen name="modes" options={{ presentation: 'card' }} />
           <Stack.Screen name="finance" options={{ headerShown: false }} />
           <Stack.Screen name="daily-check-in" options={{ presentation: 'modal', animation: 'fade' }} />
+          <Stack.Screen name="gym-exercise-search" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
@@ -53,7 +55,9 @@ function RootNavigation() {
 export default function RootLayout() {
   return (
     <AppearanceProvider>
-      <RootNavigation />
+      <AchievementProvider>
+        <RootNavigation />
+      </AchievementProvider>
     </AppearanceProvider>
   );
 }

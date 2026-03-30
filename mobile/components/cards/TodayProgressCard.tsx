@@ -1,6 +1,8 @@
 import { View, Text, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '@/lib/theme';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import type { AppearancePalette } from '@/lib/appearancePalette';
+import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -8,20 +10,47 @@ type Props = {
   completed: number;
   total: number;
   style?: ViewStyle;
+  palette?: AppearancePalette;
+  isDark?: boolean;
+  accentColor?: string;
 };
 
-export function TodayProgressCard({ completed, total, style }: Props) {
+export function TodayProgressCard({
+  completed,
+  total,
+  style,
+  palette,
+  isDark = true,
+  accentColor = colors.accent,
+}: Props) {
   const rate = total === 0 ? 0 : Math.round((completed / total) * 100);
-  return (
-    <View style={[styles.card, style]}>
-      <Text style={styles.label}>TODAY</Text>
-      <Text style={styles.value}>{rate}%</Text>
-      <ProgressBar progress={rate} fillColor={rate >= 100 ? colors.success : colors.accent} style={styles.bar} />
-      <Text style={styles.subtitle}>
+  const fill = rate >= 100 ? colors.success : accentColor;
+
+  const inner = (
+    <>
+      <Text style={[styles.label, { color: palette?.textMuted ?? colors.textMuted }]}>TODAY</Text>
+      <Text style={[styles.value, { color: palette?.text ?? colors.text }]}>{rate}%</Text>
+      <ProgressBar
+        progress={rate}
+        fillColor={fill}
+        backgroundColor={palette?.border ?? colors.border}
+        style={styles.bar}
+      />
+      <Text style={[styles.subtitle, { color: palette?.textSecondary ?? colors.textSecondary }]}>
         {completed} of {total} tasks
       </Text>
-    </View>
+    </>
   );
+
+  if (palette) {
+    return (
+      <ModeAccentCard palette={palette} accentColor={accentColor} isDark={isDark} style={style}>
+        <View style={styles.pad}>{inner}</View>
+      </ModeAccentCard>
+    );
+  }
+
+  return <View style={[styles.card, style]}>{inner}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -34,14 +63,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     ...cardShadow,
   },
+  pad: { padding: spacing.lg },
   label: {
     ...typography.label,
-    color: colors.textMuted,
     marginBottom: spacing.sm,
   },
   value: {
     ...typography.h2,
-    color: colors.text,
   },
   bar: {
     marginTop: spacing.sm,
@@ -49,6 +77,5 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
 });
