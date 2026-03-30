@@ -9,6 +9,12 @@ type Props = {
   score: number;
   statusLabel: string;
   accentColor: string;
+  surfaceColor?: string;
+  baseBorderColor?: string;
+  titleColor?: string;
+  statusColor?: string;
+  weekAvgColor?: string;
+  trackColor?: string;
   /** Focus-mode checklist streak (days); pairs score with existing streak system. */
   streakDays: number;
   weeklyAverage: number | null;
@@ -25,6 +31,12 @@ export function DisciplineScoreStrip({
   weeklyAverage,
   didIncrease,
   onConsumeIncrease,
+  surfaceColor,
+  baseBorderColor,
+  titleColor,
+  statusColor,
+  weekAvgColor,
+  trackColor,
 }: Props) {
   const glow = useRef(new Animated.Value(0)).current;
   const running = useRef(false);
@@ -52,25 +64,39 @@ export function DisciplineScoreStrip({
     });
   }, [didIncrease, glow, onConsumeIncrease]);
 
+  const idleBorder = baseBorderColor ?? colors.border;
   const borderColor = glow.interpolate({
     inputRange: [0, 1],
-    outputRange: [colors.border, accentColor],
+    outputRange: [idleBorder, accentColor],
   });
 
   return (
-    <Animated.View style={[styles.wrap, { borderColor }]}>
+    <Animated.View
+      style={[
+        styles.wrap,
+        { borderColor, backgroundColor: surfaceColor ?? colors.surfaceElevated },
+      ]}
+    >
       <View style={styles.row}>
-        <Text style={styles.title}>Discipline Score</Text>
+        <Text style={[styles.title, { color: titleColor ?? colors.textSecondary }]}>Discipline Score</Text>
         <Text style={[styles.score, { color: accentColor }]}>{score}</Text>
       </View>
-      <ProgressBar progress={score} height={4} fillColor={accentColor} style={styles.bar} />
+      <ProgressBar
+        progress={score}
+        height={4}
+        fillColor={accentColor}
+        backgroundColor={trackColor ?? colors.border}
+        style={styles.bar}
+      />
       <View style={styles.metaRow}>
-        <Text style={styles.status}>
+        <Text style={[styles.status, { color: statusColor ?? colors.textMuted }]}>
           {statusLabel}
           {streakDays > 0 ? ` · ${streakDays}d streak` : ''}
         </Text>
         {weeklyAverage != null && (
-          <Text style={styles.weekAvg}>7d avg {weeklyAverage}</Text>
+          <Text style={[styles.weekAvg, { color: weekAvgColor ?? colors.textMuted }]}>
+            7d avg {weeklyAverage}
+          </Text>
         )}
       </View>
     </Animated.View>
@@ -83,7 +109,6 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    backgroundColor: colors.surfaceElevated,
     marginBottom: spacing.sm,
   },
   row: {
@@ -94,7 +119,6 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
     letterSpacing: 0.8,
   },
   score: {
@@ -112,12 +136,10 @@ const styles = StyleSheet.create({
   },
   status: {
     ...typography.caption,
-    color: colors.textMuted,
     flex: 1,
   },
   weekAvg: {
     ...typography.caption,
-    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
   },
 });

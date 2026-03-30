@@ -6,15 +6,29 @@ const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 interface BullyMessageCardProps {
   message: string;
   accentColor?: string;
+  surfaceColor?: string;
+  textColor?: string;
   style?: ViewStyle;
 }
 
-export function BullyMessageCard({ message, accentColor, style }: BullyMessageCardProps) {
+export function BullyMessageCard({
+  message,
+  accentColor,
+  surfaceColor,
+  textColor,
+  style,
+}: BullyMessageCardProps) {
   const borderColor = accentColor ?? colors.accent;
   return (
-    <View style={[styles.card, { borderLeftColor: borderColor }, style]}>
+    <View
+      style={[
+        styles.card,
+        { borderLeftColor: borderColor, backgroundColor: surfaceColor ?? colors.surfaceElevated },
+        style,
+      ]}
+    >
       <Text style={[styles.label, { color: borderColor }]}>TODAY'S REALITY CHECK</Text>
-      <Text style={styles.message}>{message}</Text>
+      <Text style={[styles.message, { color: textColor ?? colors.text }]}>{message}</Text>
     </View>
   );
 }
@@ -33,7 +47,6 @@ const styles = StyleSheet.create({
   },
   message: {
     ...typography.bodyStrong,
-    color: colors.text,
     lineHeight: 24,
   },
 });

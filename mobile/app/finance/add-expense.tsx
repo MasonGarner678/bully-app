@@ -18,6 +18,7 @@ import { getTodayDateStr } from '@/lib/taskStorage';
 import { getModeById } from '@/data/modes';
 import type { ExpenseTag } from '@/types/finance';
 import { theme } from '@/lib/theme';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -32,6 +33,7 @@ const TAGS: { id: ExpenseTag | 'none'; label: string }[] = [
 
 export default function AddExpenseScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { id: editId } = useLocalSearchParams<{ id?: string }>();
   const { categories, addExpense, updateExpense, deleteExpense, state, refresh } = useFinance();
 
@@ -92,35 +94,44 @@ export default function AddExpenseScreen() {
   }, [editId, deleteExpense, refresh, router]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.iconBtn}>
-            <MaterialIcons name="close" size={26} color={colors.text} />
+            <MaterialIcons name="arrow-back" size={26} color={palette.text} />
           </Pressable>
-          <Text style={styles.title}>{editId ? 'Edit expense' : 'Add expense'}</Text>
+          <Text style={[styles.title, { color: palette.text }]}>
+            {editId ? 'Edit expense' : 'Add expense'}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView
-          style={styles.scroll}
+          style={[styles.scroll, { backgroundColor: palette.background }]}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.label}>Amount</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Amount</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
             placeholder="0.00"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             keyboardType="decimal-pad"
             value={amount}
             onChangeText={setAmount}
           />
 
-          <Text style={styles.label}>Category</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Category</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
             <View style={styles.chips}>
               {categories.map((c) => {
@@ -131,36 +142,59 @@ export default function AddExpenseScreen() {
                     onPress={() => setCategoryId(c.id)}
                     style={[
                       styles.chip,
+                      { borderColor: palette.border, backgroundColor: palette.surface },
                       selected && { borderColor: ACCENT, backgroundColor: `${ACCENT}22` },
                     ]}
                   >
-                    <Text style={[styles.chipText, selected && { color: ACCENT }]}>{c.name}</Text>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: palette.textSecondary },
+                        selected && { color: ACCENT },
+                      ]}
+                    >
+                      {c.name}
+                    </Text>
                   </Pressable>
                 );
               })}
             </View>
           </ScrollView>
 
-          <Text style={styles.label}>Description (optional)</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Description (optional)</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
             placeholder="What was it?"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={description}
             onChangeText={setDescription}
           />
 
-          <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Date (YYYY-MM-DD)</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
             placeholder={getTodayDateStr()}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={dateStr}
             onChangeText={setDateStr}
             autoCapitalize="none"
           />
 
-          <Text style={styles.label}>Tag</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Tag</Text>
           <View style={styles.chips}>
             {TAGS.map((t) => {
               const selected = tag === t.id;
@@ -170,10 +204,19 @@ export default function AddExpenseScreen() {
                   onPress={() => setTag(t.id)}
                   style={[
                     styles.chip,
+                    { borderColor: palette.border, backgroundColor: palette.surface },
                     selected && { borderColor: ACCENT, backgroundColor: `${ACCENT}22` },
                   ]}
                 >
-                  <Text style={[styles.chipText, selected && { color: ACCENT }]}>{t.label}</Text>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: palette.textSecondary },
+                      selected && { color: ACCENT },
+                    ]}
+                  >
+                    {t.label}
+                  </Text>
                 </Pressable>
               );
             })}

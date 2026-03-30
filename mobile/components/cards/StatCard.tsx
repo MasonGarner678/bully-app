@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -9,14 +10,19 @@ interface StatCardProps {
   subtitle?: string;
   accentColor?: string;
   style?: ViewStyle;
+  /** When set, label/value/subtitle follow shell colors (light/dark mode). */
+  palette?: AppearancePalette;
 }
 
-export function StatCard({ label, value, subtitle, accentColor, style }: StatCardProps) {
+export function StatCard({ label, value, subtitle, accentColor, style, palette }: StatCardProps) {
+  const labelColor = accentColor ?? (palette?.textMuted ?? colors.textMuted);
+  const valueColor = palette?.text ?? colors.text;
+  const subColor = palette?.textSecondary ?? colors.textSecondary;
   return (
     <View style={[styles.card, style]}>
-      <Text style={[styles.label, accentColor ? { color: accentColor } : undefined]}>{label}</Text>
-      <Text style={styles.value}>{value}</Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      <Text style={[styles.label, { color: labelColor }]}>{label}</Text>
+      <Text style={[styles.value, { color: valueColor }]}>{value}</Text>
+      {subtitle ? <Text style={[styles.subtitle, { color: subColor }]}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -32,16 +38,13 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.label,
-    color: colors.textMuted,
     marginBottom: spacing.sm,
   },
   value: {
     ...typography.h2,
-    color: colors.text,
   },
   subtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
     marginTop: spacing.sm,
   },
 });

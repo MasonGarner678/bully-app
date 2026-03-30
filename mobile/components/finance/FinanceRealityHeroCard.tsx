@@ -7,12 +7,19 @@ const { colors, spacing, borderRadius, typography } = theme;
 interface FinanceRealityHeroCardProps {
   message: string;
   accentColor: string;
+  surfaceColor?: string;
+  messageColor?: string;
 }
 
 /**
  * Money-mode reality check: strong hierarchy, subtle entrance + accent glow.
  */
-export function FinanceRealityHeroCard({ message, accentColor }: FinanceRealityHeroCardProps) {
+export function FinanceRealityHeroCard({
+  message,
+  accentColor,
+  surfaceColor,
+  messageColor,
+}: FinanceRealityHeroCardProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(12)).current;
 
@@ -56,11 +63,19 @@ export function FinanceRealityHeroCard({ message, accentColor }: FinanceRealityH
         },
       ]}
     >
-      <View style={[styles.card, { borderColor: `${accentColor}66` }]}>
+      <View
+        style={[
+          styles.card,
+          {
+            borderColor: `${accentColor}66`,
+            backgroundColor: surfaceColor ?? colors.surfaceElevated,
+          },
+        ]}
+      >
         <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
         <View style={styles.inner}>
           <Text style={[styles.label, { color: accentColor }]}>REALITY CHECK</Text>
-          <Text style={styles.message}>{message}</Text>
+          <Text style={[styles.message, { color: messageColor ?? colors.text }]}>{message}</Text>
         </View>
       </View>
     </Animated.View>
@@ -73,7 +88,6 @@ const styles = StyleSheet.create({
   },
   card: {
     flexDirection: 'row',
-    backgroundColor: colors.surfaceElevated,
     borderRadius: borderRadius.xl,
     borderWidth: 1,
     overflow: 'hidden',
@@ -95,7 +109,6 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 19,
     fontWeight: '700',
-    color: colors.text,
     lineHeight: 28,
     letterSpacing: -0.2,
   },

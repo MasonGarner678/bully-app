@@ -5,11 +5,13 @@ import { SecondaryButton } from '@/components/buttons';
 import { theme } from '@/lib/theme';
 import { useStoredPreferences } from '@/hooks/useStoredPreferences';
 import { getModeById } from '@/data/modes';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, typography } = theme;
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
   const mode = getModeById(selectedModeId);
   const modeLabel = mode?.title ?? selectedModeId;
@@ -18,47 +20,54 @@ export default function ProfileScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Loading…</Text>
+          <Text style={[styles.loadingText, { color: palette.textMuted }]}>Loading…</Text>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <ScrollView
-        style={styles.scroll}
+        style={[styles.scroll, { backgroundColor: palette.background }]}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
-          <Text style={styles.subtitle}>Your setup. Your standards.</Text>
+          <Text style={[styles.title, { color: palette.text }]}>Profile</Text>
+          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+            Your setup. Your standards.
+          </Text>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>FOCUS MODE</Text>
-          <Text style={styles.sectionValue}>{modeLabel}</Text>
-          <SecondaryButton title="Change mode" onPress={() => router.push('/modes')} />
+          <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>FOCUS MODE</Text>
+          <Text style={[styles.sectionValue, { color: palette.text }]}>{modeLabel}</Text>
+          <SecondaryButton
+            title="Change mode"
+            onPress={() => router.push('/modes')}
+            labelColor={palette.text}
+            style={{ borderColor: palette.border }}
+          />
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>BULLY INTENSITY</Text>
-          <Text style={styles.sectionValue}>{intensityLabel}</Text>
-          <Text style={styles.hint}>Light · Medium · Ruthless</Text>
+          <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>BULLY INTENSITY</Text>
+          <Text style={[styles.sectionValue, { color: palette.text }]}>{intensityLabel}</Text>
+          <Text style={[styles.hint, { color: palette.textSecondary }]}>Light · Medium · Ruthless</Text>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
-          <Text style={styles.hint}>Coming soon</Text>
+          <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>NOTIFICATIONS</Text>
+          <Text style={[styles.hint, { color: palette.textSecondary }]}>Coming soon</Text>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>PREMIUM</Text>
-          <Text style={styles.hint}>Coming soon</Text>
+          <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>PREMIUM</Text>
+          <Text style={[styles.hint, { color: palette.textSecondary }]}>Coming soon</Text>
         </View>
 
         <View style={styles.bottomSpacer} />

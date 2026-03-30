@@ -2,19 +2,19 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { theme } from '@/lib/theme';
-
-const { colors, typography } = theme;
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 export default function TabLayout() {
+  const { palette } = useAppearance();
+
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.tabActive,
-        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarActiveTintColor: palette.tabActive,
+        tabBarInactiveTintColor: palette.tabInactive,
         tabBarStyle: {
-          backgroundColor: colors.tabBar,
-          borderTopColor: colors.tabBarBorder,
+          backgroundColor: palette.tabBar,
+          borderTopColor: palette.tabBarBorder,
           borderTopWidth: 1,
           paddingTop: 8,
           height: 64,

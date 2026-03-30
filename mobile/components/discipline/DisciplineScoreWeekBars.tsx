@@ -1,7 +1,9 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { theme } from '@/lib/theme';
+import { darkPalette } from '@/lib/appearancePalette';
+import type { AppearancePalette } from '@/lib/appearancePalette';
 
-const { colors, spacing, typography, borderRadius, cardShadow } = theme;
+const { spacing, typography, borderRadius, cardShadow } = theme;
 
 const ROW_HEIGHT = 76;
 const TRACK_WIDTH = 10;
@@ -9,12 +11,14 @@ const TRACK_WIDTH = 10;
 type Props = {
   series: { dateStr: string; score: number | null }[];
   accentColor: string;
+  palette?: AppearancePalette;
 };
 
-export function DisciplineScoreWeekBars({ series, accentColor }: Props) {
+export function DisciplineScoreWeekBars({ series, accentColor, palette }: Props) {
+  const p = palette ?? darkPalette;
   return (
-    <View style={styles.wrap}>
-      <Text style={styles.label}>DISCIPLINE · LAST 7 DAYS</Text>
+    <View style={[styles.wrap, { backgroundColor: p.card, borderColor: p.border }]}>
+      <Text style={[styles.label, { color: p.textMuted }]}>DISCIPLINE · LAST 7 DAYS</Text>
       <View style={styles.row}>
         {series.map(({ dateStr, score }) => {
           const barH =
@@ -22,18 +26,18 @@ export function DisciplineScoreWeekBars({ series, accentColor }: Props) {
           const dayNum = dateStr.slice(8, 10);
           return (
             <View key={dateStr} style={styles.cell}>
-              <View style={styles.track}>
+              <View style={[styles.track, { backgroundColor: p.border }]}>
                 <View
                   style={[
                     styles.bar,
                     {
                       height: barH,
-                      backgroundColor: score == null ? colors.border : accentColor,
+                      backgroundColor: score == null ? p.border : accentColor,
                     },
                   ]}
                 />
               </View>
-              <Text style={styles.day}>{dayNum}</Text>
+              <Text style={[styles.day, { color: p.textSecondary }]}>{dayNum}</Text>
             </View>
           );
         })}
@@ -44,16 +48,13 @@ export function DisciplineScoreWeekBars({ series, accentColor }: Props) {
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     ...cardShadow,
   },
   label: {
     ...typography.label,
-    color: colors.textMuted,
     marginBottom: spacing.md,
   },
   row: {
@@ -71,7 +72,6 @@ const styles = StyleSheet.create({
     width: TRACK_WIDTH,
     height: ROW_HEIGHT,
     borderRadius: TRACK_WIDTH / 2,
-    backgroundColor: colors.border,
     justifyContent: 'flex-end',
     overflow: 'hidden',
     marginBottom: spacing.xs,
@@ -83,7 +83,6 @@ const styles = StyleSheet.create({
   },
   day: {
     ...typography.caption,
-    color: colors.textSecondary,
     fontVariant: ['tabular-nums'],
   },
 });

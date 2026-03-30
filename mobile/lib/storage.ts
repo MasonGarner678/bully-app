@@ -26,7 +26,21 @@ export const STORAGE_KEYS = {
   financeState: `${KEY_PREFIX}financeStateV1`,
   /** Cross-mode discipline: check-ins, gym session outcomes, cached daily scores. */
   disciplineState: `${KEY_PREFIX}disciplineStateV1`,
+  /** 'light' | 'dark' — light is default */
+  appearance: `${KEY_PREFIX}appearance`,
 } as const;
+
+export type AppearancePreference = 'light' | 'dark';
+
+export async function getAppearancePreference(): Promise<AppearancePreference> {
+  const v = await AsyncStorage.getItem(STORAGE_KEYS.appearance);
+  if (v === 'dark') return 'dark';
+  return 'light';
+}
+
+export async function setAppearancePreference(pref: AppearancePreference): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.appearance, pref);
+}
 
 export type BullyIntensity = 'light' | 'medium' | 'ruthless';
 

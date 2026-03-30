@@ -10,6 +10,7 @@ import { recordGlobalCheckIn } from '@/lib/discipline';
 import { FINANCE_CHECKIN_MESSAGES } from '@/data/financeCopy';
 import { getModeById } from '@/data/modes';
 import { theme } from '@/lib/theme';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -22,6 +23,7 @@ function pickMessage(): string {
 
 export default function FinanceCheckInScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { recordFinanceActivity } = useFinance();
   const [done, setDone] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -34,24 +36,24 @@ export default function FinanceCheckInScreen() {
   }, [recordFinanceActivity]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.close}>
-          <MaterialIcons name="close" size={28} color={colors.text} />
+          <MaterialIcons name="arrow-back" size={26} color={palette.text} />
         </Pressable>
       </View>
       <View style={styles.body}>
-        <Text style={styles.title}>Daily check-in</Text>
-        <Text style={styles.sub}>
+        <Text style={[styles.title, { color: palette.text }]}>Daily check-in</Text>
+        <Text style={[styles.sub, { color: palette.textSecondary }]}>
           One honest look at your money counts. Tap when you&apos;ve actually shown up.
         </Text>
 
         {!done ? (
           <PrimaryButton title="Check in" onPress={onCheckIn} style={{ ...styles.btn, backgroundColor: ACCENT }} />
         ) : (
-          <View style={[styles.card, { borderLeftColor: ACCENT }]}>
+          <View style={[styles.card, { borderLeftColor: ACCENT, backgroundColor: palette.surfaceElevated }]}>
             <Text style={[styles.label, { color: ACCENT }]}>BULLY SAYS</Text>
-            <Text style={styles.message}>{msg}</Text>
+            <Text style={[styles.message, { color: palette.text }]}>{msg}</Text>
             <PrimaryButton title="Done" onPress={() => router.back()} style={{ ...styles.btn, backgroundColor: ACCENT }} />
           </View>
         )}

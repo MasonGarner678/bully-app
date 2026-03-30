@@ -11,6 +11,7 @@ import type { ModeId } from '@/data/modes';
 import { getBullyMessageForDay } from '@/lib/bullyEngine';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useStreak } from '@/hooks/useStreak';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -23,6 +24,7 @@ const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name'
 };
 
 export default function ModeDetailScreen() {
+  const { palette } = useAppearance();
   const { mode: modeParam } = useLocalSearchParams<{ mode: string }>();
   const router = useRouter();
   const modeId = (modeParam ?? 'gym') as ModeId;
@@ -50,28 +52,28 @@ export default function ModeDetailScreen() {
   });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: palette.background }]}>
       <Pressable style={styles.backRow} onPress={() => router.back()}>
-        <MaterialIcons name="arrow-back" size={24} color={colors.text} />
-        <Text style={styles.backText}>Back</Text>
+        <MaterialIcons name="arrow-back" size={24} color={palette.text} />
+        <Text style={[styles.backText, { color: palette.text }]}>Back</Text>
       </Pressable>
 
       <View style={[styles.hero, { borderLeftColor: mode.color }]}>
         <View style={[styles.iconWrap, { backgroundColor: mode.color + '20' }]}>
           <MaterialIcons name={iconName} size={32} color={mode.color} />
         </View>
-        <Text style={styles.modeTitle}>{mode.title}</Text>
-        <Text style={styles.modeShort}>{mode.shortDescription}</Text>
+        <Text style={[styles.modeTitle, { color: palette.text }]}>{mode.title}</Text>
+        <Text style={[styles.modeShort, { color: palette.textSecondary }]}>{mode.shortDescription}</Text>
       </View>
 
-      <Text style={styles.body}>{mode.description}</Text>
+      <Text style={[styles.body, { color: palette.textSecondary }]}>{mode.description}</Text>
 
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>SAMPLE GOALS</Text>
+        <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>SAMPLE GOALS</Text>
         {mode.sampleGoals.map((goal, i) => (
           <View key={i} style={styles.goalRow}>
             <View style={[styles.bullet, { backgroundColor: mode.color }]} />
-            <Text style={styles.goalText}>{goal}</Text>
+            <Text style={[styles.goalText, { color: palette.text }]}>{goal}</Text>
           </View>
         ))}
       </View>
@@ -79,6 +81,8 @@ export default function ModeDetailScreen() {
       <BullyMessageCard
         message={sampleBully.message}
         accentColor={mode.color}
+        surfaceColor={palette.surfaceElevated}
+        textColor={palette.text}
         style={styles.bullyCard}
       />
 
@@ -97,7 +101,6 @@ export default function ModeDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
     padding: spacing.lg,
     paddingTop: spacing.xl,
   },
@@ -107,7 +110,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.section,
     gap: spacing.sm,
   },
-  backText: { ...typography.bodyStrong, color: colors.text },
+  backText: { ...typography.bodyStrong },
   hero: {
     borderLeftWidth: 4,
     paddingLeft: spacing.lg,
@@ -121,22 +124,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  modeTitle: { ...typography.h1, color: colors.text },
+  modeTitle: { ...typography.h1 },
+  title: { ...typography.h1, color: colors.text },
   modeShort: {
     ...typography.body,
-    color: colors.textSecondary,
     marginTop: spacing.xs,
   },
   body: {
     ...typography.body,
-    color: colors.textSecondary,
     marginBottom: spacing.section,
     lineHeight: 24,
   },
   section: { marginBottom: spacing.section },
   sectionLabel: {
     ...typography.label,
-    color: colors.textMuted,
     marginBottom: spacing.sm,
   },
   goalRow: {
@@ -146,7 +147,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   bullet: { width: 6, height: 6, borderRadius: 3 },
-  goalText: { ...typography.body, color: colors.text },
+  goalText: { ...typography.body },
   bullyCard: { marginBottom: spacing.section },
   cta: {},
 });

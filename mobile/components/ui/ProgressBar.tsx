@@ -6,6 +6,7 @@ const { colors } = theme;
 type Props = {
   progress: number; // 0–100
   height?: number;
+  /** Track behind fill */
   backgroundColor?: string;
   fillColor?: string;
   style?: ViewStyle;

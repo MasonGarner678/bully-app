@@ -1,6 +1,7 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
+import type { AppearancePalette } from '@/lib/appearancePalette';
 
 const { colors, spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -15,14 +16,20 @@ interface SecondaryAction {
 
 interface FinanceTrainerQuickActionsProps {
   accentColor: string;
+  palette: AppearancePalette;
   onAddExpense: () => void;
+  onAddIncome: () => void;
   secondary: SecondaryAction[];
 }
 
-/** Primary = add expense (dominant); others compact in a row. */
+/**
+ * Add expense (dominant filled) + Add income (same card shape, bordered) stacked; compact row below.
+ */
 export function FinanceTrainerQuickActions({
   accentColor,
+  palette,
   onAddExpense,
+  onAddIncome,
   secondary,
 }: FinanceTrainerQuickActionsProps) {
   return (
@@ -30,26 +37,61 @@ export function FinanceTrainerQuickActions({
       <Text style={[styles.sectionLabel, { color: accentColor }]}>QUICK ACTIONS</Text>
       <Pressable
         onPress={onAddExpense}
-        style={({ pressed }) => [styles.primary, { backgroundColor: accentColor }, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.primary,
+          { backgroundColor: accentColor },
+          pressed && styles.pressed,
+        ]}
       >
-        <MaterialIcons name="remove-circle-outline" size={26} color={colors.text} />
+        <MaterialIcons name="remove-circle-outline" size={26} color="#fafafa" />
         <View style={styles.primaryTextCol}>
-          <Text style={styles.primaryTitle}>Add expense</Text>
-          <Text style={styles.primarySub}>Fast log — no bank required</Text>
+          <Text style={styles.primaryTitleOnAccent}>Add expense</Text>
+          <Text style={styles.primarySubOnAccent}>Fast log — no bank required</Text>
         </View>
-        <MaterialIcons name="chevron-right" size={28} color={colors.text} />
+        <MaterialIcons name="chevron-right" size={28} color="#fafafa" />
       </Pressable>
+
+      <Pressable
+        onPress={onAddIncome}
+        style={({ pressed }) => [
+          styles.primary,
+          styles.incomeCard,
+          {
+            backgroundColor: palette.card,
+            borderColor: accentColor,
+          },
+          pressed && styles.pressed,
+        ]}
+      >
+        <MaterialIcons name="add-circle-outline" size={26} color={accentColor} />
+        <View style={styles.primaryTextCol}>
+          <Text style={[styles.primaryTitle, { color: palette.text }]}>Add income</Text>
+          <Text style={[styles.primarySub, { color: palette.textSecondary }]}>
+            Log what hit your account
+          </Text>
+        </View>
+        <MaterialIcons name="chevron-right" size={28} color={accentColor} />
+      </Pressable>
+
       <View style={styles.secondaryRow}>
         {secondary.map((a) => (
           <Pressable
             key={a.key}
             onPress={a.onPress}
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed, cardShadow]}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+              },
+              pressed && styles.pressed,
+              cardShadow,
+            ]}
           >
             <View style={[styles.iconWrap, { backgroundColor: `${accentColor}22` }]}>
               <MaterialIcons name={a.icon} size={22} color={accentColor} />
             </View>
-            <Text style={styles.secondaryLabel} numberOfLines={2}>
+            <Text style={[styles.secondaryLabel, { color: palette.text }]} numberOfLines={2}>
               {a.label}
             </Text>
           </Pressable>
@@ -71,15 +113,26 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xl,
     ...cardShadow,
   },
+  incomeCard: {
+    marginTop: spacing.sm,
+    borderWidth: 2,
+  },
   pressed: { opacity: 0.92 },
   primaryTextCol: { flex: 1 },
   primaryTitle: {
     ...typography.h3,
-    color: colors.text,
+  },
+  primaryTitleOnAccent: {
+    ...typography.h3,
+    color: '#fafafa',
   },
   primarySub: {
     ...typography.caption,
-    color: 'rgba(250,250,250,0.85)',
+    marginTop: 2,
+  },
+  primarySubOnAccent: {
+    ...typography.caption,
+    color: 'rgba(250,250,250,0.88)',
     marginTop: 2,
   },
   secondaryRow: {
@@ -90,13 +143,11 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.xs,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
   },
   iconWrap: {
     width: 40,
@@ -108,7 +159,6 @@ const styles = StyleSheet.create({
   },
   secondaryLabel: {
     ...typography.captionStrong,
-    color: colors.text,
     textAlign: 'center',
     fontSize: 11,
   },

@@ -23,7 +23,7 @@ export function usePomodoroTimer(initialConfig: PomodoroConfig = { workMinutes: 
     completedWorkSessions: 0,
   });
 
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearTimer = () => {
     if (intervalRef.current) {

@@ -1,12 +1,14 @@
 import React from 'react';
 import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { theme } from '@/lib/theme';
 import { MODES } from '@/data/modes';
 import type { ModeId } from '@/data/modes';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
+const { spacing, borderRadius, typography, cardShadow } = theme;
 
 const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name']> = {
   fitness: 'fitness-center',
@@ -18,20 +20,32 @@ const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name'
 
 export default function ModeSelectScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
 
   const handleSelect = (id: ModeId) => {
     router.push(`/modes/${id}`);
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-    >
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
+      <Pressable
+        onPress={() => router.back()}
+        style={styles.backRow}
+        hitSlop={8}
+      >
+        <MaterialIcons name="arrow-back" size={22} color={palette.text} />
+        <Text style={[styles.backText, { color: palette.text }]}>Back</Text>
+      </Pressable>
+      <ScrollView
+        style={[styles.scroll, { backgroundColor: palette.background }]}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.header}>
-        <Text style={styles.title}>Choose your focus</Text>
-        <Text style={styles.subtitle}>Pick the area you want to get bullied in.</Text>
+        <Text style={[styles.title, { color: palette.text }]}>Choose your focus</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+          Pick the area you want to get bullied in.
+        </Text>
       </View>
 
       {MODES.map((mode) => {
@@ -40,40 +54,51 @@ export default function ModeSelectScreen() {
           <Pressable
             key={mode.id}
             onPress={() => handleSelect(mode.id)}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+            style={({ pressed }) => [
+              styles.card,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              pressed && styles.cardPressed,
+            ]}
           >
             <View style={[styles.iconWrap, { backgroundColor: mode.color + '20' }]}>
               <MaterialIcons name={iconName} size={24} color={mode.color} />
             </View>
             <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>{mode.title}</Text>
-              <Text style={styles.cardDesc}>{mode.shortDescription}</Text>
+              <Text style={[styles.cardTitle, { color: palette.text }]}>{mode.title}</Text>
+              <Text style={[styles.cardDesc, { color: palette.textSecondary }]}>{mode.shortDescription}</Text>
             </View>
-            <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
+            <MaterialIcons name="chevron-right" size={24} color={palette.textMuted} />
           </Pressable>
         );
       })}
 
       <View style={styles.bottomSpacer} />
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: colors.background },
-  scrollContent: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  backText: { ...typography.bodyStrong },
+  scroll: { flex: 1 },
+  scrollContent: { padding: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl },
   header: { marginBottom: spacing.section },
-  title: { ...typography.h1, color: colors.text },
-  subtitle: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
+  title: { ...typography.h1 },
+  subtitle: { ...typography.body, marginTop: spacing.sm },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     marginBottom: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.border,
     ...cardShadow,
   },
   cardPressed: { opacity: 0.92 },
@@ -86,7 +111,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.md,
   },
   cardContent: { flex: 1 },
-  cardTitle: { ...typography.bodyStrong, color: colors.text },
-  cardDesc: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
+  cardTitle: { ...typography.bodyStrong },
+  cardDesc: { ...typography.caption, marginTop: 4 },
   bottomSpacer: { height: spacing.xxl },
 });

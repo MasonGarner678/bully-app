@@ -17,6 +17,7 @@ import { useFinance } from '@/hooks/useFinance';
 import { getTodayDateStr } from '@/lib/taskStorage';
 import { getModeById } from '@/data/modes';
 import { theme } from '@/lib/theme';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -24,6 +25,7 @@ const ACCENT = MONEY?.secondaryColor ?? MONEY?.color ?? '#22c55e';
 
 export default function AddIncomeScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { addIncome, refresh } = useFinance();
   const [amount, setAmount] = useState('');
   const [source, setSource] = useState('');
@@ -43,59 +45,76 @@ export default function AddIncomeScreen() {
     router.back();
   }, [amount, source, dateStr, note, addIncome, refresh, router]);
 
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: palette.card,
+      borderColor: palette.border,
+      color: palette.text,
+    },
+  ];
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.iconBtn}>
-            <MaterialIcons name="close" size={26} color={colors.text} />
+            <MaterialIcons name="arrow-back" size={26} color={palette.text} />
           </Pressable>
-          <Text style={styles.title}>Add income</Text>
+          <Text style={[styles.title, { color: palette.text }]}>Add income</Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView
-          style={styles.scroll}
+          style={[styles.scroll, { backgroundColor: palette.background }]}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.label}>Amount</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Amount</Text>
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder="0.00"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             keyboardType="decimal-pad"
             value={amount}
             onChangeText={setAmount}
           />
 
-          <Text style={styles.label}>Source</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Source</Text>
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder="Paycheck, side gig, refund…"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={source}
             onChangeText={setSource}
           />
 
-          <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Date (YYYY-MM-DD)</Text>
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder={getTodayDateStr()}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={dateStr}
             onChangeText={setDateStr}
             autoCapitalize="none"
           />
 
-          <Text style={styles.label}>Note (optional)</Text>
+          <Text style={[styles.label, { color: palette.textMuted }]}>Note (optional)</Text>
           <TextInput
-            style={[styles.input, styles.note]}
+            style={[
+              styles.input,
+              styles.note,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
             placeholder="Anything worth remembering"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={note}
             onChangeText={setNote}
             multiline

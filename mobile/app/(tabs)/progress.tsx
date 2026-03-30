@@ -9,10 +9,12 @@ import { useStreak } from '@/hooks/useStreak';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useFinance } from '@/hooks/useFinance';
 import { useDisciplineScore } from '@/hooks/useDisciplineScore';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, typography, borderRadius, cardShadow } = theme;
 
 export default function ProgressScreen() {
+  const { palette } = useAppearance();
   const { selectedModeId } = useStoredPreferences();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = mode?.primaryColor ?? mode?.color ?? colors.accent;
@@ -29,16 +31,24 @@ export default function ProgressScreen() {
     last7Days,
   } = useDisciplineScore(financeState, disciplineActivityKey);
 
+  const cardShell = {
+    backgroundColor: palette.card,
+    borderWidth: 1,
+    borderColor: palette.border,
+  };
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
       <ScrollView
-        style={styles.scroll}
+        style={[styles.scroll, { backgroundColor: palette.background }]}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>Progress</Text>
-          <Text style={styles.subtitle}>Results don't care how you feel.</Text>
+          <Text style={[styles.title, { color: palette.text }]}>Progress</Text>
+          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+            Results don&apos;t care how you feel.
+          </Text>
         </View>
 
         <View style={styles.cards}>
@@ -46,17 +56,23 @@ export default function ProgressScreen() {
             label="Current streak"
             value={streak.current}
             subtitle="days in a row"
-            accentColor={colors.accent}
+            accentColor={accent}
+            palette={palette}
+            style={cardShell}
           />
           <StatCard
             label="Longest streak"
             value={streak.longest}
             subtitle="your best run"
+            palette={palette}
+            style={cardShell}
           />
           <StatCard
             label="Today's completion"
             value={`${rate}%`}
             subtitle={`${summary.completed} of ${summary.total} tasks`}
+            palette={palette}
+            style={cardShell}
           />
           {!disciplineLoading && (
             <>
@@ -65,18 +81,24 @@ export default function ProgressScreen() {
                 value={discipline.score}
                 subtitle={discipline.statusLabel}
                 accentColor={accent}
+                palette={palette}
+                style={cardShell}
               />
               <StatCard
                 label="Daily check-in"
                 value={checkedInToday ? 'Done' : 'Open'}
                 subtitle={checkedInToday ? 'Counted toward score' : 'Home → Check in'}
                 accentColor={checkedInToday ? accent : undefined}
+                palette={palette}
+                style={cardShell}
               />
               {disciplineWeekAvg != null && (
                 <StatCard
                   label="7-day discipline avg"
                   value={disciplineWeekAvg}
                   subtitle="from saved daily scores"
+                  palette={palette}
+                  style={cardShell}
                 />
               )}
             </>
@@ -85,12 +107,17 @@ export default function ProgressScreen() {
 
         <View style={styles.chartBlock}>
           {!disciplineLoading && last7Days.length > 0 ? (
-            <DisciplineScoreWeekBars series={last7Days} accentColor={accent} />
+            <DisciplineScoreWeekBars series={last7Days} accentColor={accent} palette={palette} />
           ) : (
             <>
-              <Text style={styles.chartLabel}>WEEKLY OVERVIEW</Text>
-              <View style={styles.chartPlaceholder}>
-                <Text style={styles.chartPlaceholderText}>
+              <Text style={[styles.chartLabel, { color: palette.textMuted }]}>WEEKLY OVERVIEW</Text>
+              <View
+                style={[
+                  styles.chartPlaceholder,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                ]}
+              >
+                <Text style={[styles.chartPlaceholderText, { color: palette.textSecondary }]}>
                   {disciplineLoading ? 'Loading…' : 'Open the app a few days to see discipline history.'}
                 </Text>
               </View>

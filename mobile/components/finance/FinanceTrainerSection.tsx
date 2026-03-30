@@ -11,6 +11,8 @@ import { FinanceWhyMattersRow } from '@/components/finance/FinanceWhyMattersRow'
 import { FinanceTransactionRow } from '@/components/finance/FinanceTransactionRow';
 import { BankOptionalCard } from '@/components/finance/BankOptionalCard';
 import { theme } from '@/lib/theme';
+import { darkPalette } from '@/lib/appearancePalette';
+import type { AppearancePalette } from '@/lib/appearancePalette';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -21,12 +23,17 @@ function money(n: number): string {
 interface FinanceTrainerSectionProps {
   accentColor: string;
   showBankCard?: boolean;
+  palette?: AppearancePalette;
 }
 
 /**
  * Finance home body: budget first (hero card), then actions, coaching, discipline metric, recent, bank.
  */
-export function FinanceTrainerSection({ accentColor, showBankCard = true }: FinanceTrainerSectionProps) {
+export function FinanceTrainerSection({
+  accentColor,
+  showBankCard = true,
+  palette = darkPalette,
+}: FinanceTrainerSectionProps) {
   const router = useRouter();
   const {
     state,
@@ -79,9 +86,9 @@ export function FinanceTrainerSection({ accentColor, showBankCard = true }: Fina
         }}
       />
 
-      <Text style={[styles.incomeNote, { color: colors.textSecondary }]}>
+      <Text style={[styles.incomeNote, { color: palette.textSecondary }]}>
         Income logged this month:{' '}
-        <Text style={styles.incomeStrong}>
+        <Text style={[styles.incomeStrong, { color: palette.text }]}>
           {derived.incomeThisMonth.toLocaleString(undefined, {
             style: 'currency',
             currency: 'USD',
@@ -92,9 +99,10 @@ export function FinanceTrainerSection({ accentColor, showBankCard = true }: Fina
 
       <FinanceTrainerQuickActions
         accentColor={accentColor}
+        palette={palette}
         onAddExpense={() => router.push('/finance/add-expense' as never)}
+        onAddIncome={() => router.push('/finance/add-income' as never)}
         secondary={[
-          { key: 'inc', label: 'Add Income', icon: 'add-circle-outline', onPress: () => router.push('/finance/add-income' as never) },
           { key: 'in', label: 'Check In', icon: 'how-to-reg', onPress: () => router.push('/finance/check-in' as never) },
           { key: 'goals', label: 'Goals', icon: 'flag', onPress: () => router.push('/finance/budget' as never) },
         ]}
@@ -111,9 +119,11 @@ export function FinanceTrainerSection({ accentColor, showBankCard = true }: Fina
       />
 
       <Text style={[styles.sectionLabel, { color: accentColor }]}>RECENT</Text>
-      <View style={styles.listCard}>
+      <View style={[styles.listCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
         {recent.length === 0 ? (
-          <Text style={styles.empty}>No expenses yet. Log one while it still hurts.</Text>
+          <Text style={[styles.empty, { color: palette.textSecondary }]}>
+            No expenses yet. Log one while it still hurts.
+          </Text>
         ) : (
           recent.map((e) => (
             <FinanceTransactionRow
@@ -159,19 +169,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   incomeNote: { ...typography.caption },
-  incomeStrong: { ...typography.captionStrong, color: colors.text },
+  incomeStrong: { ...typography.captionStrong },
   sectionLabel: { ...typography.label },
   listCard: {
-    backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
     borderWidth: 1,
-    borderColor: colors.border,
   },
   empty: {
     ...typography.body,
-    color: colors.textSecondary,
     paddingVertical: spacing.xl,
   },
   seeAll: {

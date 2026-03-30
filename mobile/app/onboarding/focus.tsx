@@ -65,6 +65,7 @@ export default function FocusScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  top: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
   title: { ...typography.h1, color: colors.text },
   subtitle: { ...typography.body, color: colors.textSecondary, marginTop: spacing.xs },

@@ -5,18 +5,20 @@
 
 import type { ModeId } from '@/data/modes';
 
-const PAGE_BACKGROUND = '#0a0a0b';
-
 /** [topColor, bottomColor] for LinearGradient. Bottom blends into page background. */
-export function getHeroGradientColors(modeId: ModeId | null | undefined): [string, string] {
+export function getHeroGradientColors(
+  modeId: ModeId | null | undefined,
+  isDark: boolean
+): [string, string] {
+  const pageBg = isDark ? '#0a0a0b' : '#f4f4f5';
   switch (modeId) {
     case 'gym':
-      return ['#2d1515', PAGE_BACKGROUND]; // soft red/orange fade
+      return isDark ? ['#2d1515', pageBg] : ['#fef2f2', pageBg];
     case 'money':
-      return ['#0d1f0d', PAGE_BACKGROUND]; // dark green fade
+      return isDark ? ['#0d1f0d', pageBg] : ['#f0fdf4', pageBg];
     case 'school':
-      return ['#0f1a2e', PAGE_BACKGROUND]; // electric blue tint, dark base
+      return isDark ? ['#0f1a2e', pageBg] : ['#eff6ff', pageBg];
     default:
-      return ['#141014', PAGE_BACKGROUND];
+      return isDark ? ['#141014', pageBg] : ['#faf5ff', pageBg];
   }
 }

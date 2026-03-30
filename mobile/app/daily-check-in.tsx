@@ -9,6 +9,7 @@ import { theme } from '@/lib/theme';
 import { getTodayDateStr } from '@/lib/taskStorage';
 import { recordGlobalCheckIn } from '@/lib/discipline';
 import { useStoredPreferences } from '@/hooks/useStoredPreferences';
+import { useAppearance } from '@/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 
@@ -24,6 +25,7 @@ function pickLine(): string {
 
 export default function DailyCheckInScreen() {
   const router = useRouter();
+  const { palette } = useAppearance();
   const { selectedModeId } = useStoredPreferences();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = mode?.primaryColor ?? mode?.color ?? colors.accent;
@@ -38,15 +40,15 @@ export default function DailyCheckInScreen() {
   }, []);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.close}>
-          <MaterialIcons name="close" size={28} color={colors.text} />
+          <MaterialIcons name="arrow-back" size={26} color={palette.text} />
         </Pressable>
       </View>
       <View style={styles.body}>
-        <Text style={styles.title}>Daily check-in</Text>
-        <Text style={styles.sub}>
+        <Text style={[styles.title, { color: palette.text }]}>Daily check-in</Text>
+        <Text style={[styles.sub, { color: palette.textSecondary }]}>
           One tap. You&apos;re not hiding from the day — you&apos;re claiming it. Your discipline score
           tracks this.
         </Text>
@@ -58,9 +60,9 @@ export default function DailyCheckInScreen() {
             style={{ ...styles.btn, backgroundColor: accent }}
           />
         ) : (
-          <View style={[styles.card, { borderLeftColor: accent }]}>
+          <View style={[styles.card, { borderLeftColor: accent, backgroundColor: palette.surfaceElevated }]}>
             <Text style={[styles.label, { color: accent }]}>BULLY</Text>
-            <Text style={styles.message}>{line}</Text>
+            <Text style={[styles.message, { color: palette.text }]}>{line}</Text>
             <PrimaryButton
               title="Back to work"
               onPress={() => router.back()}

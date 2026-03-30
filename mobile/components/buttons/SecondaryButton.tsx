@@ -8,9 +8,10 @@ interface SecondaryButtonProps {
   onPress: () => void;
   disabled?: boolean;
   style?: ViewStyle;
+  labelColor?: string;
 }
 
-export function SecondaryButton({ title, onPress, disabled, style }: SecondaryButtonProps) {
+export function SecondaryButton({ title, onPress, disabled, style, labelColor }: SecondaryButtonProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -23,7 +24,7 @@ export function SecondaryButton({ title, onPress, disabled, style }: SecondaryBu
       ]}
       accessibilityRole="button"
     >
-      <Text style={styles.label}>{title}</Text>
+      <Text style={[styles.label, labelColor != null ? { color: labelColor } : undefined]}>{title}</Text>
     </Pressable>
   );
 }
