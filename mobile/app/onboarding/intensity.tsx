@@ -1,10 +1,9 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '@/components/buttons';
-import { OnboardingStepDots } from '@/components/onboarding-step-dots';
-import { theme } from '@/lib/theme';
-import type { BullyIntensity } from '@/lib/storage';
+import { OnboardingStepDots } from '@/features/auth/components/onboarding-step-dots';
+import { theme } from '@/shared/theme/theme';
+import type { BullyIntensity } from '@/shared/services/storage';
 
 const { colors, spacing, borderRadius, typography } = theme;
 

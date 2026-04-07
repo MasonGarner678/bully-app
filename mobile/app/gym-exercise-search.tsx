@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ExerciseLibraryThumbnail } from '@/components/gym/ExerciseLibraryThumbnail';
+import { ExerciseLibraryThumbnail } from '@/features/gym/components/ExerciseLibraryThumbnail';
 import {
   EXERCISE_LIBRARY,
   EXERCISE_LIBRARY_CATEGORY_LABELS,
@@ -20,15 +20,15 @@ import {
   getExerciseLibraryMuscleOptions,
   libraryEntryToGymExercise,
   type ExerciseLibraryEntry,
-} from '@/data/gymExerciseLibrary';
-import { useAppearance } from '@/contexts/AppearanceContext';
-import { filterExerciseLibrary, formatExerciseFilterLabel, type ExerciseSearchFilters } from '@/lib/gymExerciseSearch';
+} from '@/features/gym/data/gymExerciseLibrary';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { filterExerciseLibrary, formatExerciseFilterLabel, type ExerciseSearchFilters } from '@/features/gym/services/gymExerciseSearch';
 import {
   appendExerciseToCustomWorkout,
   focusCustomWorkoutTabFromLibrary,
-} from '@/lib/gymCustomWorkoutBridge';
-import { getCardShadow } from '@/lib/cardElevation';
-import { theme } from '@/lib/theme';
+} from '@/features/gym/services/gymCustomWorkoutBridge';
+import { getCardShadow } from '@/shared/theme/cardElevation';
+import { theme } from '@/shared/theme/theme';
 
 const { spacing, borderRadius, typography } = theme;
 

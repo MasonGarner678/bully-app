@@ -12,12 +12,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/components/buttons';
-import { useFinance } from '@/hooks/useFinance';
-import { allCategories } from '@/lib/financeStorage';
-import { getModeById } from '@/data/modes';
-import { theme } from '@/lib/theme';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { allCategories } from '@/features/finance/services/financeStorage';
+import { getModeById } from '@/shared/data/modes';
+import { theme } from '@/shared/theme/theme';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 const { spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -26,7 +26,7 @@ const ACCENT = MONEY?.secondaryColor ?? MONEY?.color ?? '#22c55e';
 export default function BudgetSetupScreen() {
   const router = useRouter();
   const { palette } = useAppearance();
-  const { state, loading, setMonthlyBudget, setCategoryCaps, addCustomCategory, refresh } = useFinance();
+  const { state, loading, setMonthlyBudget, addCustomCategory, refresh } = useFinance();
   const [total, setTotal] = useState('');
   const [caps, setCaps] = useState<Record<string, string>>({});
   const [newCat, setNewCat] = useState('');

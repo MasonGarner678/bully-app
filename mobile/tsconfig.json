@@ -3,6 +3,15 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
+      "@/features/*": [
+        "./src/features/*"
+      ],
+      "@/shared/*": [
+        "./src/shared/*"
+      ],
+      "@/services/*": [
+        "./src/services/*"
+      ],
       "@/*": [
         "./*"
       ]

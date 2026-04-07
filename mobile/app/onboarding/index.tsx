@@ -1,9 +1,9 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '@/components/buttons';
-import { OnboardingStepDots } from '@/components/onboarding-step-dots';
-import { theme } from '@/lib/theme';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { OnboardingStepDots } from '@/features/auth/components/onboarding-step-dots';
+import { theme } from '@/shared/theme/theme';
 
 const { colors, spacing, typography } = theme;
 
@@ -17,16 +17,16 @@ export default function WelcomeScreen() {
       </View>
       <View style={styles.content}>
         <Text style={styles.title}>Bully</Text>
-        <Text style={styles.subtitle}>This isn't gentle motivation.</Text>
+        <Text style={styles.subtitle}>This isn&apos;t gentle motivation.</Text>
         <Text style={styles.body}>
           This app is for accountability. You pick a focus. You track progress. When you slip, you get called out. No coddling.
         </Text>
         <Text style={styles.body}>
-          Progress matters. Excuses don't.
+          Progress matters. Excuses don&apos;t.
         </Text>
       </View>
       <View style={styles.footer}>
-        <PrimaryButton title="I'm in" onPress={() => router.push('/onboarding/focus')} />
+        <PrimaryButton title="I&apos;m in" onPress={() => router.push('/onboarding/focus')} />
       </View>
     </SafeAreaView>
   );

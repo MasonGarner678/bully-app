@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { FinanceTransactionRow } from '@/components/finance';
-import { useFinance } from '@/hooks/useFinance';
-import { theme } from '@/lib/theme';
+import { FinanceTransactionRow } from '@/features/finance/components';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { theme } from '@/shared/theme/theme';
 
 const { colors, spacing, typography } = theme;
 

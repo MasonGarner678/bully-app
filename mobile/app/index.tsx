@@ -6,8 +6,8 @@ import { useEffect } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { getOnboardingDone } from '@/lib/storage';
-import { theme } from '@/lib/theme';
+import { getOnboardingDone } from '@/shared/services/storage';
+import { theme } from '@/shared/theme/theme';
 
 const { colors, spacing, typography } = theme;
 
@@ -39,7 +39,7 @@ export default function GateScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>Bully</Text>
       <Text style={styles.slogan}>
-        When motivation fails,{'\n'}discipline won't.
+        When motivation fails,{'\n'}discipline won&apos;t.
       </Text>
       <ActivityIndicator
         size="small"

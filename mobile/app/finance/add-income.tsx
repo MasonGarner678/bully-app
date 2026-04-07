@@ -12,12 +12,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/components/buttons';
-import { useFinance } from '@/hooks/useFinance';
-import { getTodayDateStr } from '@/lib/taskStorage';
-import { getModeById } from '@/data/modes';
-import { theme } from '@/lib/theme';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
+import { getModeById } from '@/shared/data/modes';
+import { theme } from '@/shared/theme/theme';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -73,7 +73,7 @@ export default function AddIncomeScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={[styles.label, { color: palette.textMuted }]}>Amount</Text>
+          <Text style={[styles.label, styles.labelFirst, { color: palette.textMuted }]}>Amount</Text>
           <TextInput
             style={inputStyle}
             placeholder="0.00"
@@ -147,6 +147,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   label: { ...typography.captionStrong, color: colors.textMuted, marginBottom: spacing.xs, marginTop: spacing.md },
+  labelFirst: { marginTop: 0 },
   input: {
     backgroundColor: colors.card,
     borderRadius: borderRadius.md,

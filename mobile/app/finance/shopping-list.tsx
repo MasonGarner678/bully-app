@@ -15,12 +15,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useAppearance } from '@/contexts/AppearanceContext';
-import { useFinance } from '@/hooks/useFinance';
-import { useShoppingList } from '@/hooks/useShoppingList';
-import { getModeById } from '@/data/modes';
-import { theme } from '@/lib/theme';
-import { getCardShadow } from '@/lib/cardElevation';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { useShoppingList } from '@/features/finance/hooks/useShoppingList';
+import { getModeById } from '@/shared/data/modes';
+import { theme } from '@/shared/theme/theme';
+import { getCardShadow } from '@/shared/theme/cardElevation';
 import {
   SHOPPING_CATEGORY_LABELS,
   SHOPPING_CATEGORY_ORDER,
@@ -28,9 +28,9 @@ import {
   type ShoppingListCategory,
   type ShoppingNeedKind,
   type ShoppingPriority,
-} from '@/types/shoppingList';
-import { buildShoppingCoach, budgetContextLines, shoppingListTotals } from '@/lib/shoppingListCoaching';
-import { sortShoppingListItems, type ShoppingListSortMode } from '@/lib/shoppingListSort';
+} from '@/features/finance/types/shoppingList';
+import { buildShoppingCoach, budgetContextLines, shoppingListTotals } from '@/features/finance/services/shoppingListCoaching';
+import { sortShoppingListItems, type ShoppingListSortMode } from '@/features/finance/services/shoppingListSort';
 
 const { spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');

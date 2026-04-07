@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   ScrollView,
   View,
@@ -9,45 +9,57 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton, SecondaryButton } from '@/components/buttons';
-import { TaskCard, BullyMessageCard } from '@/components/cards';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { CollapsibleChecklist } from '@/components/ui/CollapsibleChecklist';
-import { WeeklyPlanner } from '@/components/ui/WeeklyPlanner';
-import { StudyCalendar } from '@/components/ui/StudyCalendar';
-import { ProgressRing } from '@/components/ui/ProgressRing';
-import { GymDashboardSection } from '@/components/mode/GymDashboardSection';
-import { HomeHeroBand } from '@/components/hero/HomeHeroBand';
-import { MoneyHeroStreakStrip } from '@/components/hero/MoneyHeroStreakStrip';
+import { PrimaryButton, SecondaryButton } from '@/shared/ui/buttons';
+import { TaskCard } from '@/shared/ui/cards';
+import { CollapsibleChecklist } from '@/features/dashboard/components/CollapsibleChecklist';
+import { WeeklyPlanner } from '@/features/gym/components/WeeklyPlanner';
+import { GymTodaysMissionCard } from '@/features/gym/components/GymTodaysMissionCard';
+import { StudyCalendar } from '@/features/student/components/StudyCalendar';
+import { GymDashboardSection } from '@/features/gym/components/GymDashboardSection';
+import { HomeHeroBand } from '@/features/dashboard/components/hero/HomeHeroBand';
+import { MoneyHeroStreakStrip } from '@/features/dashboard/components/hero/MoneyHeroStreakStrip';
 import {
   GymHeroStreakStrip,
   SchoolHeroStreakStrip,
   DefaultHeroStreakStrip,
-} from '@/components/hero/CompactHeroStreaks';
-import { FinanceTrainerSection, FinanceRealityHeroCard } from '@/components/finance';
-import { StudentDashboardSection } from '@/components/mode/StudentDashboardSection';
-import { theme } from '@/lib/theme';
-import { getHeroGradientColors } from '@/lib/heroGradient';
-import { getModeById } from '@/data/modes';
+} from '@/features/dashboard/components/hero/CompactHeroStreaks';
+import { FinanceTrainerSection } from '@/features/finance/components';
+import { StudentDashboardSection } from '@/features/student/components/StudentDashboardSection';
+import { theme } from '@/shared/theme/theme';
+import {
+  homeSectionGap,
+  homeCardsOverlapHero,
+  homeScrollBottomInset,
+  homeScreenPadding,
+  homeCardInnerPadding,
+} from '@/shared/theme/homeLayout';
+import { HomeSectionGroup } from '@/features/dashboard/components/HomeSectionGroup';
+import { getHeroGradientSpec, getHeroSecondaryAccent } from '@/shared/theme/heroGradient';
+import { HeroAmbientOrbs } from '@/features/dashboard/components/HeroAmbientOrbs';
+import { getModeById } from '@/shared/data/modes';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getTodayLabel } from '@/lib/utils';
-import { getBullyMessageForDay } from '@/lib/bullyEngine';
-import { useStoredPreferences } from '@/hooks/useStoredPreferences';
-import { useTodayTasks } from '@/hooks/useTodayTasks';
-import { useStreak } from '@/hooks/useStreak';
-import { useStudyProgress } from '@/hooks/useStudyProgress';
-import { useDeadlines } from '@/hooks/useDeadlines';
-import { useFinance } from '@/hooks/useFinance';
-import { useDisciplineScore } from '@/hooks/useDisciplineScore';
-import { DisciplineScoreStrip } from '@/components/discipline/DisciplineScoreStrip';
-import { recordGymExerciseCheckoff, recordWorkoutOutcome } from '@/lib/discipline';
-import { getTodayDateStr } from '@/lib/taskStorage';
-import { buildFinanceCoachReality } from '@/lib/financeInsights';
-import { FINANCE_MODE_SUBLINES } from '@/data/financeCopy';
+import { getTodayLabel } from '@/shared/utils/utils';
+import { getRealityCheckMessage } from '@/shared/services/realityCheckEngine';
+import { buildFinanceHeroRealityPool, buildMoneyRealityUserState } from '@/features/finance/services/financeHeroReality';
+import { FinanceRotatingReality } from '@/features/finance/components/FinanceRotatingReality';
+import { FinanceHeroSummary } from '@/features/finance/components/FinanceHeroSummary';
+import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
+import { useTodayTasks } from '@/features/dashboard/hooks/useTodayTasks';
+import { useStreak } from '@/features/streaks/hooks/useStreak';
+import { useStudyProgress } from '@/features/student/hooks/useStudyProgress';
+import { useDeadlines } from '@/features/student/hooks/useDeadlines';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { useDisciplineScore } from '@/features/streaks/hooks/useDisciplineScore';
+import { DisciplineScoreStrip } from '@/features/streaks/components/DisciplineScoreStrip';
+import { recordGymExerciseCheckoff, recordWorkoutOutcome } from '@/features/streaks/services/discipline';
+import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
+import { addDaysToDateStr } from '@/features/dashboard/services/taskDateUtils';
 import {
   getPlanForDate,
   getWorkoutById,
@@ -55,20 +67,34 @@ import {
   createEmptyCustomWorkout,
   type GymWorkout,
   type GymWorkoutCategory,
-} from '@/data/gymWorkouts';
-import { useAppearance } from '@/contexts/AppearanceContext';
-import { setGymCustomWorkoutBridge } from '@/lib/gymCustomWorkoutBridge';
-import { ModeAccentCard } from '@/components/ui/ModeAccentCard';
+} from '@/features/gym/data/gymWorkouts';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { setGymCustomWorkoutBridge } from '@/features/gym/services/gymCustomWorkoutBridge';
+import { ModeAccentCard } from '@/features/dashboard/components/ModeAccentCard';
+import { StreakWidget } from '@/features/streaks/components/StreakWidget';
+import { getCompletedWorkoutsCount } from '@/features/gym/services/gymProgressStorage';
+import { useGymOs } from '@/features/gym/contexts/GymOsContext';
+import { weeklyCompletedWorkouts } from '@/features/gym/services/gymRealityCheck';
+import { applyAdjustmentToWorkout } from '@/features/gym/services/gymAdaptive';
+import type { TaskPriority, TaskRecurrence } from '@/shared/data/mock';
+import { budgetPaceFromPercent } from '@/features/finance/services/financePace';
+import {
+  maybeNudgeNoActivity,
+  notifyStreakAtRiskEvening,
+  sendBehaviorNotification,
+} from '@/shared/services/notificationService';
+import { emitPlusPrompt } from '@/features/plus/plusEvents';
+import {
+  shouldOfferSevenDayPrompt,
+  markSevenDayPromptConsumed,
+  markPlusPromptShown,
+} from '@/features/plus/services/plusPrompts';
 
-const { colors, spacing, typography, borderRadius, cardShadow } = theme;
+const { colors, spacing, typography, borderRadius } = theme;
 
-const SLOGANS = [
-  'No excuses.',
-  'Do the work.',
-  'Earn it.',
-  'Results only.',
-  'Still behind.',
-];
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const MODE_ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name']> = {
   fitness: 'fitness-center',
@@ -86,25 +112,26 @@ export default function HomeScreen() {
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
   const tasksSectionY = useRef(0);
-  const [sloganIndex, setSloganIndex] = useState(0);
-  const [moneySloganIndex, setMoneySloganIndex] = useState(0);
   const [addTaskVisible, setAddTaskVisible] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>('medium');
+  const [newTaskRecurrence, setNewTaskRecurrence] = useState<TaskRecurrence>('none');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [selectedGymCategory, setSelectedGymCategory] = useState<GymWorkoutCategory>('chest');
-  const [activeWorkoutSession, setActiveWorkoutSession] = useState<GymWorkout | null>(null);
-  const [sessionExerciseCompleted, setSessionExerciseCompleted] = useState<boolean[]>([]);
+  const [gymCompletedAllTime, setGymCompletedAllTime] = useState(0);
   const [customWorkout, setCustomWorkout] = useState<GymWorkout>(() => createEmptyCustomWorkout());
   const [editedWorkouts, setEditedWorkouts] = useState<Record<string, GymWorkout>>({});
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [selectedStudyDate, setSelectedStudyDate] = useState<Date>(new Date());
+  const [scheduleExpanded, setScheduleExpanded] = useState(false);
   const [workoutOutcomeRev, setWorkoutOutcomeRev] = useState(0);
   const hasSeededGymTasks = useRef(false);
   const customWorkoutRef = useRef(customWorkout);
   customWorkoutRef.current = customWorkout;
 
-  const { selectedModeId, bullyIntensity, isLoading } = useStoredPreferences();
+  const gymOs = useGymOs();
+  const { selectedModeId, isLoading } = useStoredPreferences();
   const { palette, isDark, toggle: toggleAppearance } = useAppearance();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = getModeAccent(mode);
@@ -120,6 +147,17 @@ export default function HomeScreen() {
       ? customWorkout
       : (editedWorkouts[selectedWorkoutId ?? ''] ?? getWorkoutById(selectedWorkoutId) ?? null)
     : null;
+  const effectiveGymWorkout = useMemo(() => {
+    if (!isGym || !displayWorkout) return null;
+    return applyAdjustmentToWorkout(displayWorkout, gymOs.adjustments[displayWorkout.id]);
+  }, [isGym, displayWorkout, gymOs.adjustments]);
+  const gymMissionCanStart =
+    !!effectiveGymWorkout &&
+    (selectedGymCategory !== 'custom' || (effectiveGymWorkout.exercises?.length ?? 0) > 0);
+  const weeklyGymCompletions = useMemo(
+    () => (isGym ? weeklyCompletedWorkouts(gymOs.sessionLogs, getTodayDateStr()) : 0),
+    [isGym, gymOs.sessionLogs]
+  );
   const workoutsForCategory: GymWorkout[] = isGym
     ? getWorkoutsByCategory(selectedGymCategory)
     : [];
@@ -129,14 +167,20 @@ export default function HomeScreen() {
     : isSchool
       ? selectedStudyDate.toISOString().slice(0, 10)
       : null;
-  const { tasks, summary, toggleTask, addTask, removeTask, isLoading: tasksLoading } = useTodayTasks(
-    selectedModeId ?? null,
-    dateStrOverride
-  );
+  const {
+    tasks,
+    summary,
+    toggleTask,
+    addTask,
+    removeTask,
+    updateTaskMeta,
+    isLoading: tasksLoading,
+  } = useTodayTasks(selectedModeId ?? null, dateStrOverride);
   const { streak, updateFromCompletion } = useStreak();
   const { state: financeState, derived: financeDerived } = useFinance();
   const {
     sessionsToday: studySessionsToday,
+    sessionsByDate: studySessionsByDate,
     recordSession: recordStudySession,
     getSessionsForDate: getStudySessionsForDate,
   } = useStudyProgress();
@@ -160,11 +204,8 @@ export default function HomeScreen() {
     isLoading: disciplineLoading,
     scoreIncreased,
     consumeScoreIncreased,
+    last7Days: disciplineLast7Days,
   } = useDisciplineScore(financeState, disciplineActivityKey);
-
-  const heroSloganLine = isMoney
-    ? FINANCE_MODE_SUBLINES[moneySloganIndex % FINANCE_MODE_SUBLINES.length]
-    : SLOGANS[sloganIndex % SLOGANS.length];
 
   const heroStreakSlot = React.useMemo(() => {
     if (isMoney && financeState) {
@@ -191,6 +232,10 @@ export default function HomeScreen() {
   const rate = summary.completionRate;
 
   useEffect(() => {
+    void getCompletedWorkoutsCount().then(setGymCompletedAllTime);
+  }, [workoutOutcomeRev, gymOs.activeWorkoutSession, gymOs.sessionLogs.length]);
+
+  useEffect(() => {
     setGymCustomWorkoutBridge({
       getCustomWorkout: () => customWorkoutRef.current,
       setCustomWorkout,
@@ -205,24 +250,6 @@ export default function HomeScreen() {
   const openGymExerciseSearch = useCallback(() => {
     router.push('/gym-exercise-search');
   }, [router]);
-
-  // Rotating slogan (non–money modes)
-  useEffect(() => {
-    if (isMoney) return;
-    const id = setInterval(() => {
-      setSloganIndex((i) => (i + 1) % SLOGANS.length);
-    }, 3000);
-    return () => clearInterval(id);
-  }, [isMoney]);
-
-  // Money mode: finance trainer lines in hero
-  useEffect(() => {
-    if (!isMoney) return;
-    const id = setInterval(() => {
-      setMoneySloganIndex((i) => (i + 1) % FINANCE_MODE_SUBLINES.length);
-    }, 4000);
-    return () => clearInterval(id);
-  }, [isMoney]);
 
   // Sync selected workout and reset per-day seed when gym day changes.
   useEffect(() => {
@@ -259,52 +286,137 @@ export default function HomeScreen() {
     })();
   }, [isGym, gymDayPlan, tasksLoading, tasks.length, addTask]);
 
-  const bullyOutput = React.useMemo(
-    () =>
-      getBullyMessageForDay({
-        modeId: selectedModeId ?? 'gym',
-        intensity: bullyIntensity ?? 'medium',
-        currentStreak: streak.current,
-        completedToday: summary.completed,
-        totalToday: summary.total,
-        checkedInToday: disciplineLoading ? true : checkedInToday,
-        disciplineScore: disciplineLoading ? undefined : disciplineResult.score,
-      }),
-    [
-      selectedModeId,
-      bullyIntensity,
-      streak.current,
-      summary.completed,
-      summary.total,
-      checkedInToday,
-      disciplineResult.score,
-      disciplineLoading,
-    ]
+  const calendarTodayStr = getTodayDateStr();
+  const studyYesterdayStr = addDaysToDateStr(calendarTodayStr, -1);
+
+  useEffect(() => {
+    void notifyStreakAtRiskEvening({
+      todayStr: calendarTodayStr,
+      streakCurrent: streak.current,
+      lastFullDayDate: streak.lastCompletedDate ?? null,
+      completionRate: rate,
+      totalTasks: summary.total,
+    });
+  }, [calendarTodayStr, streak.current, streak.lastCompletedDate, rate, summary.total]);
+
+  useEffect(() => {
+    const hourNow = new Date().getHours();
+    void maybeNudgeNoActivity({
+      todayStr: calendarTodayStr,
+      hourNow,
+      completed: summary.completed,
+      total: summary.total,
+    });
+  }, [calendarTodayStr, summary.completed, summary.total]);
+
+  useEffect(() => {
+    if (!isMoney || !financeDerived) return;
+    const pace = budgetPaceFromPercent(financeDerived.percentUsed);
+    if (pace.key !== 'overspending') return;
+    const hourNow = new Date().getHours();
+    if (hourNow < 9) return;
+    void sendBehaviorNotification('overspending', { todayStr: calendarTodayStr });
+  }, [isMoney, financeDerived?.percentUsed, calendarTodayStr]);
+
+  useEffect(() => {
+    if (streak.current < 7) return;
+    let cancelled = false;
+    void (async () => {
+      if (!(await shouldOfferSevenDayPrompt())) return;
+      await markSevenDayPromptConsumed();
+      await markPlusPromptShown();
+      if (!cancelled) emitPlusPrompt('seven_day');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [streak.current]);
+
+  const studyDaysSinceLastSession = useMemo(() => {
+    if (!isSchool) return 0;
+    const keys = Object.entries(studySessionsByDate)
+      .filter(([, v]) => (v?.sessions ?? 0) > 0)
+      .map(([k]) => k)
+      .sort((a, b) => b.localeCompare(a));
+    if (keys.length === 0) return 999;
+    const last = keys[0]!;
+    if (last === calendarTodayStr) return 0;
+    const t0 = new Date(`${calendarTodayStr}T12:00:00.000Z`).getTime();
+    const t1 = new Date(`${last}T12:00:00.000Z`).getTime();
+    return Math.max(0, Math.round((t0 - t1) / 86400000));
+  }, [isSchool, studySessionsByDate, calendarTodayStr]);
+
+  const overdueDeadlineCount = useMemo(
+    () => deadlines.filter((d) => d.dateStr < calendarTodayStr).length,
+    [deadlines, calendarTodayStr]
   );
 
-  /** Money: ledger-driven coach copy updates when spend / tags change (behavior loop). */
-  const realityCardMessage = React.useMemo(() => {
-    if (isMoney && financeState && financeDerived) {
-      return buildFinanceCoachReality(financeState, financeDerived.spentMonth);
+  const studyHasHistory = useMemo(
+    () => Object.values(studySessionsByDate).some((d) => (d?.sessions ?? 0) > 0),
+    [studySessionsByDate]
+  );
+
+  const financeHeroRealityPool = useMemo(() => {
+    if (!isMoney || !financeState || !financeDerived) return [];
+    return buildFinanceHeroRealityPool(financeState, financeDerived.spentMonth, calendarTodayStr);
+  }, [isMoney, financeState, financeDerived, calendarTodayStr]);
+
+  const realityHeroResult = useMemo(() => {
+    const modeId = selectedModeId ?? 'gym';
+    const moneyStreak = financeState?.streak.current ?? 0;
+    if (modeId === 'money' && financeState && financeDerived) {
+      const u = buildMoneyRealityUserState(financeState, financeDerived.spentMonth, calendarTodayStr);
+      return getRealityCheckMessage('money', u);
     }
-    return bullyOutput.message;
+    return getRealityCheckMessage(modeId, {
+      todayStr: calendarTodayStr,
+      streakDays: isMoney ? moneyStreak : streak.current,
+      gymSessionLogs: isGym ? gymOs.sessionLogs : undefined,
+      financeState: isMoney ? financeState : undefined,
+      spentMonth: isMoney && financeDerived ? financeDerived.spentMonth : undefined,
+      studySessionsToday: isSchool ? studySessionsToday : undefined,
+      studySessionsYesterday: isSchool
+        ? (studySessionsByDate[studyYesterdayStr]?.sessions ?? 0)
+        : undefined,
+      studyDaysSinceLastSession: isSchool ? studyDaysSinceLastSession : undefined,
+      overdueDeadlineCount: isSchool ? overdueDeadlineCount : undefined,
+      hasStudyHistory: isSchool ? studyHasHistory : undefined,
+      tasksCompletedToday: !isGym && !isMoney ? summary.completed : undefined,
+      tasksTotalToday: !isGym && !isMoney ? summary.total : undefined,
+      overdueTaskBacklog: !isGym && !isMoney ? summary.overdueIncomplete : undefined,
+    });
   }, [
+    selectedModeId,
+    calendarTodayStr,
     isMoney,
+    financeDerived,
+    isGym,
+    isSchool,
     financeState,
     financeDerived,
-    bullyOutput.message,
-    financeState?.expenses?.length,
-    financeDerived?.spentMonth,
+    gymOs.sessionLogs,
+    streak.current,
+    studySessionsToday,
+    studySessionsByDate,
+    studyYesterdayStr,
+    studyDaysSinceLastSession,
+    overdueDeadlineCount,
+    studyHasHistory,
+    summary.completed,
+    summary.total,
+    summary.overdueIncomplete,
   ]);
 
   const handleAddTask = useCallback(async () => {
     const title = newTaskTitle.trim();
     if (title) {
-      await addTask(title);
+      await addTask(title, { priority: newTaskPriority, recurrence: newTaskRecurrence });
       setNewTaskTitle('');
+      setNewTaskPriority('medium');
+      setNewTaskRecurrence('none');
       setAddTaskVisible(false);
     }
-  }, [newTaskTitle, addTask]);
+  }, [newTaskTitle, newTaskPriority, newTaskRecurrence, addTask]);
 
   const tasksChecklistContent = tasksLoading ? (
     <View style={styles.tasksLoading}>
@@ -315,10 +427,11 @@ export default function HomeScreen() {
     <>
       {tasks.map((task) => (
         <TaskCard
-          key={task.id}
+          key={`${task.id}:${task.sourceDate ?? task.dueDate}:${task.createdAt}`}
           task={task}
           onToggle={(t) => toggleTask(t)}
           onDelete={removeTask}
+          onChangePriority={(t, p) => void updateTaskMeta(t, { priority: p })}
           style={styles.taskCard}
           palette={palette}
           isDark={isDark}
@@ -326,23 +439,69 @@ export default function HomeScreen() {
         />
       ))}
       {addTaskVisible ? (
-        <View style={styles.addTaskRow}>
+        <View style={styles.addTaskWrap}>
           <TextInput
-                style={[styles.addTaskInput, { borderColor: accent, color: palette.text, backgroundColor: palette.card }]}
-                placeholder="Task title"
-                placeholderTextColor={palette.textMuted}
-                value={newTaskTitle}
-                onChangeText={setNewTaskTitle}
-                onSubmitEditing={handleAddTask}
-                autoFocus
-                returnKeyType="done"
-              />
-          <Pressable style={[styles.addTaskBtn, { backgroundColor: accent }]} onPress={handleAddTask}>
-            <Text style={[styles.addTaskBtnText, { color: '#fafafa' }]}>Add</Text>
-          </Pressable>
-          <Pressable onPress={() => setAddTaskVisible(false)} style={styles.cancelBtn}>
-            <Text style={[styles.cancelBtnText, { color: palette.textMuted }]}>Cancel</Text>
-          </Pressable>
+            style={[styles.addTaskInput, { borderColor: accent, color: palette.text, backgroundColor: palette.card }]}
+            placeholder="What are you avoiding?"
+            placeholderTextColor={palette.textMuted}
+            value={newTaskTitle}
+            onChangeText={setNewTaskTitle}
+            onSubmitEditing={handleAddTask}
+            autoFocus
+            returnKeyType="done"
+          />
+          <Text style={[styles.addTaskHint, { color: palette.textMuted }]}>Priority</Text>
+          <View style={styles.chipRow}>
+            {(['low', 'medium', 'high'] as const).map((p) => (
+              <Pressable
+                key={p}
+                onPress={() => setNewTaskPriority(p)}
+                style={[
+                  styles.chip,
+                  { borderColor: palette.border },
+                  newTaskPriority === p && { backgroundColor: `${accent}33`, borderColor: accent },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: newTaskPriority === p ? accent : palette.textSecondary }]}>
+                  {p}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[styles.addTaskHint, { color: palette.textMuted }]}>Repeat</Text>
+          <View style={styles.chipRow}>
+            {(
+              [
+                { id: 'none' as const, label: 'Once' },
+                { id: 'daily' as const, label: 'Daily' },
+                { id: 'weekly' as const, label: 'Weekly' },
+              ] as const
+            ).map((o) => (
+              <Pressable
+                key={o.id}
+                onPress={() => setNewTaskRecurrence(o.id)}
+                style={[
+                  styles.chip,
+                  { borderColor: palette.border },
+                  newTaskRecurrence === o.id && { backgroundColor: `${accent}33`, borderColor: accent },
+                ]}
+              >
+                <Text
+                  style={[styles.chipText, { color: newTaskRecurrence === o.id ? accent : palette.textSecondary }]}
+                >
+                  {o.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.addTaskRow}>
+            <Pressable style={[styles.addTaskBtn, { backgroundColor: accent }]} onPress={handleAddTask}>
+              <Text style={[styles.addTaskBtnText, { color: '#fafafa' }]}>Add</Text>
+            </Pressable>
+            <Pressable onPress={() => setAddTaskVisible(false)} style={styles.cancelBtn}>
+              <Text style={[styles.cancelBtnText, { color: palette.textMuted }]}>Cancel</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <Pressable
@@ -367,7 +526,9 @@ export default function HomeScreen() {
     );
   }
 
-  const heroHeight = 200;
+  const heroGrad = getHeroGradientSpec(selectedModeId ?? undefined, isDark);
+  const heroSecondary = getHeroSecondaryAccent(selectedModeId ?? undefined, isDark);
+  const heroHeight = isMoney ? 340 : 248;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
@@ -385,12 +546,14 @@ export default function HomeScreen() {
         >
           <View style={[styles.hero, { minHeight: heroHeight }]}>
             <LinearGradient
-              colors={getHeroGradientColors(selectedModeId ?? undefined, isDark)}
+              colors={[heroGrad.colors[0], heroGrad.colors[1], heroGrad.colors[2]]}
+              locations={[heroGrad.locations[0], heroGrad.locations[1], heroGrad.locations[2]]}
               style={StyleSheet.absoluteFill}
             />
+            <HeroAmbientOrbs accentColor={accent} secondaryColor={heroSecondary} isDark={isDark} />
             {isMoney && (
               <LinearGradient
-                colors={['rgba(34, 197, 94, 0.14)', 'transparent']}
+                colors={['rgba(34, 197, 94, 0.12)', 'transparent']}
                 style={styles.moneyHeroGlow}
                 pointerEvents="none"
               />
@@ -405,11 +568,25 @@ export default function HomeScreen() {
                   onPressMode={() => router.push('/modes')}
                   modeTitle={mode.title}
                   modeIconName={MODE_ICON_MAP[mode.icon] ?? 'circle'}
-                  sloganLine={heroSloganLine}
-                  dateLabel={getTodayLabel()}
-                  focusLine={
-                    isGym && gymDayPlan ? `Today's focus: ${gymDayPlan.name}` : undefined
+                  realityMessage={realityHeroResult.message}
+                  realitySlot={
+                    isMoney && financeHeroRealityPool.length > 0 ? (
+                      <FinanceRotatingReality messages={financeHeroRealityPool} accentColor={accent} />
+                    ) : undefined
                   }
+                  postRealitySlot={
+                    isMoney && financeState && financeDerived ? (
+                      <FinanceHeroSummary
+                        palette={palette}
+                        accentColor={accent}
+                        monthlyCap={financeState.budget.monthlyTotal}
+                        spentMonth={financeDerived.spentMonth}
+                        remaining={financeDerived.remaining}
+                        percentUsed={financeDerived.percentUsed}
+                      />
+                    ) : undefined
+                  }
+                  dateLabel={getTodayLabel()}
                   onGymExerciseSearch={isGym ? openGymExerciseSearch : undefined}
                   streakSlot={heroStreakSlot}
                 />
@@ -417,28 +594,55 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <View style={[styles.cardsWrap, { marginTop: -24 }]}>
-            {/* Weekly planner */}
+          <View style={[styles.cardsWrap, { marginTop: homeCardsOverlapHero }]}>
             {isGym && (
-              <ModeAccentCard
-                palette={palette}
-                accentColor={accent}
-                isDark={isDark}
-                style={[styles.card, styles.section]}
-              >
-                <View style={styles.sectionCardPad}>
-                  <WeeklyPlanner
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    accentColor={accent}
-                  />
-                </View>
-              </ModeAccentCard>
+              <View style={styles.section}>
+                <GymTodaysMissionCard
+                  palette={palette}
+                  accentColor={accent}
+                  isDark={isDark}
+                  dayPlanName={gymDayPlan?.name}
+                  workoutName={effectiveGymWorkout?.name ?? 'Pick a workout'}
+                  workoutFocus={effectiveGymWorkout?.focus}
+                  exerciseCount={effectiveGymWorkout?.exercises?.length ?? 0}
+                  hasActiveSession={!!gymOs.activeWorkoutSession}
+                  canStart={gymMissionCanStart}
+                  onStart={() => {
+                    if (effectiveGymWorkout && gymMissionCanStart) {
+                      void recordWorkoutOutcome(getTodayDateStr(), 'started').then(() =>
+                        setWorkoutOutcomeRev((n) => n + 1)
+                      );
+                      gymOs.startWorkout(effectiveGymWorkout);
+                    }
+                  }}
+                />
+              </View>
             )}
 
-            {/* Mode-specific tools */}
-            {selectedModeId === 'gym' && (
-              <GymDashboardSection
+            {isGym ? (
+              <HomeSectionGroup
+                title="Your training week"
+                subtitle="Pick the day, then shape the workout in the planner below."
+                accentColor={accent}
+                palette={palette}
+                style={styles.section}
+              >
+                <ModeAccentCard
+                  palette={palette}
+                  accentColor={accent}
+                  isDark={isDark}
+                  style={[styles.card, styles.cardStacked]}
+                >
+                  <View style={styles.sectionCardPad}>
+                    <WeeklyPlanner
+                      selectedDate={selectedDate}
+                      onSelectDate={setSelectedDate}
+                      accentColor={accent}
+                    />
+                  </View>
+                </ModeAccentCard>
+
+                <GymDashboardSection
                 accentColor={accent}
                 palette={palette}
                 isDark={isDark}
@@ -453,21 +657,53 @@ export default function HomeScreen() {
                   }
                 }}
                 workoutsForCategory={workoutsForCategory}
-                selectedWorkout={displayWorkout}
+                selectedWorkout={effectiveGymWorkout}
                 onSelectWorkout={(id) => setSelectedWorkoutId(id)}
                 onStartWorkout={() => {
-                  if (displayWorkout) {
+                  if (effectiveGymWorkout && gymMissionCanStart) {
                     void recordWorkoutOutcome(getTodayDateStr(), 'started').then(() =>
                       setWorkoutOutcomeRev((n) => n + 1)
                     );
-                    setActiveWorkoutSession(displayWorkout);
-                    setSessionExerciseCompleted(displayWorkout.exercises.map(() => false));
+                    gymOs.startWorkout(effectiveGymWorkout);
                   }
                 }}
-                activeWorkoutSession={activeWorkoutSession}
-                sessionExerciseCompleted={sessionExerciseCompleted}
+                showProgressStrip={false}
+                showPlannerPrimaryStart={false}
+                activeWorkoutSession={gymOs.activeWorkoutSession}
+                sessionExerciseCompleted={gymOs.sessionExerciseCompleted}
+                sessionSetsDone={gymOs.sessionSetsDone}
+                exercisePerformances={gymOs.performances}
+                exerciseWeightsKg={gymOs.exerciseWeightsKg}
+                setExerciseWeightsKg={gymOs.setExerciseWeightsKg}
+                weeklyCompletions={weeklyGymCompletions}
+                onIncrementSessionSet={(index) => {
+                  const w = gymOs.activeWorkoutSession;
+                  if (!w || index < 0 || index >= w.exercises.length) return;
+                  const ex = w.exercises[index];
+                  const cap = typeof ex.sets === 'number' && ex.sets > 0 ? ex.sets : 1;
+                  gymOs.setSessionSetsDone((prevSets) => {
+                    const nextSets = [...prevSets];
+                    while (nextSets.length < w.exercises.length) nextSets.push(0);
+                    const cur = nextSets[index] ?? 0;
+                    if (cur >= cap) return prevSets;
+                    nextSets[index] = cur + 1;
+                    const reached = nextSets[index] >= cap;
+                    if (reached) {
+                      void recordGymExerciseCheckoff(getTodayDateStr()).then(() =>
+                        setWorkoutOutcomeRev((n) => n + 1)
+                      );
+                    }
+                    gymOs.setSessionExerciseCompleted((prevC) => {
+                      const nc = [...prevC];
+                      while (nc.length < w.exercises.length) nc.push(false);
+                      if (reached) nc[index] = true;
+                      return nc;
+                    });
+                    return nextSets;
+                  });
+                }}
                 onToggleSessionExercise={(index) => {
-                  setSessionExerciseCompleted((prev) => {
+                  gymOs.setSessionExerciseCompleted((prev) => {
                     const next = [...prev];
                     if (index >= 0 && index < next.length) {
                       const was = next[index];
@@ -476,6 +712,17 @@ export default function HomeScreen() {
                         void recordGymExerciseCheckoff(getTodayDateStr()).then(() =>
                           setWorkoutOutcomeRev((n) => n + 1)
                         );
+                        const w = gymOs.activeWorkoutSession;
+                        if (w?.exercises[index]) {
+                          const ex = w.exercises[index];
+                          const cap = typeof ex.sets === 'number' && ex.sets > 0 ? ex.sets : 1;
+                          gymOs.setSessionSetsDone((ps) => {
+                            const ns = [...ps];
+                            while (ns.length < w.exercises.length) ns.push(0);
+                            ns[index] = cap;
+                            return ns;
+                          });
+                        }
                       }
                     }
                     return next;
@@ -486,9 +733,11 @@ export default function HomeScreen() {
                     getTodayDateStr(),
                     outcome === 'completed' ? 'completed' : 'abandoned'
                   ).then(() => setWorkoutOutcomeRev((n) => n + 1));
-                  setActiveWorkoutSession(null);
-                  setSessionExerciseCompleted([]);
+                  void gymOs.endWorkout(outcome).then(() => {
+                    void getCompletedWorkoutsCount().then(setGymCompletedAllTime);
+                  });
                 }}
+                completedWorkoutsAllTime={gymCompletedAllTime}
                 customWorkout={customWorkout}
                 onCustomWorkoutChange={setCustomWorkout}
                 editingWorkoutId={editingWorkoutId}
@@ -513,25 +762,35 @@ export default function HomeScreen() {
                 }}
                 getDefaultWorkout={getWorkoutById}
                 onOpenExerciseSearch={openGymExerciseSearch}
+                coachStreakDays={streak.current}
               />
-            )}
+              </HomeSectionGroup>
+            ) : null}
             {selectedModeId === 'money' && (
               <FinanceTrainerSection accentColor={accent} palette={palette} isDark={isDark} />
             )}
-            {selectedModeId === 'school' && (
-              <StudentDashboardSection
+            {selectedModeId === 'school' ? (
+              <HomeSectionGroup
+                title="Study workspace"
+                subtitle="Everything for one focused block — method, content, timer."
                 accentColor={accent}
                 palette={palette}
-                isDark={isDark}
-                sessionsToday={studySessionsToday}
-                onStudySessionComplete={(methodId) => recordStudySession(methodId)}
-                selectedStudyDate={selectedStudyDate}
-                deadlines={deadlines}
-                onAddDeadline={addDeadline}
-                onUpdateDeadline={updateDeadline}
-                onDeleteDeadline={deleteDeadline}
-              />
-            )}
+                style={styles.section}
+              >
+                <StudentDashboardSection
+                  accentColor={accent}
+                  palette={palette}
+                  isDark={isDark}
+                  sessionsToday={studySessionsToday}
+                  onStudySessionComplete={(methodId) => recordStudySession(methodId)}
+                  selectedStudyDate={selectedStudyDate}
+                  deadlines={deadlines}
+                  onAddDeadline={addDeadline}
+                  onUpdateDeadline={updateDeadline}
+                  onDeleteDeadline={deleteDeadline}
+                />
+              </HomeSectionGroup>
+            ) : null}
 
             {isSchool && (
               <ModeAccentCard
@@ -540,59 +799,56 @@ export default function HomeScreen() {
                 isDark={isDark}
                 style={[styles.card, styles.section]}
               >
-                <View style={styles.sectionCardPad}>
-                  <StudyCalendar
-                    selectedDate={selectedStudyDate}
-                    onSelectDate={setSelectedStudyDate}
-                    accentColor={accent}
-                    palette={palette}
-                    getSessionsForDate={getStudySessionsForDate}
-                    tasksCountForSelectedDay={summary.total}
-                    deadlinesForSelectedDay={getDeadlinesForDate(
-                      selectedStudyDate.toISOString().slice(0, 10)
-                    )}
+                <Pressable
+                  onPress={() => {
+                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                    setScheduleExpanded((v) => !v);
+                  }}
+                  style={({ pressed }) => [
+                    styles.scheduleToggle,
+                    { borderBottomColor: palette.border },
+                    pressed && { opacity: 0.92 },
+                  ]}
+                >
+                  <View style={styles.scheduleToggleText}>
+                    <Text style={[styles.scheduleToggleTitle, { color: accent }]}>Schedule & calendar</Text>
+                    <Text style={[styles.scheduleToggleSub, { color: palette.textSecondary }]}>
+                      Deadlines and study days — expand when you need them
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name={scheduleExpanded ? 'expand-less' : 'expand-more'}
+                    size={24}
+                    color={accent}
                   />
-                </View>
+                </Pressable>
+                {scheduleExpanded ? (
+                  <View style={styles.sectionCardPad}>
+                    <StudyCalendar
+                      selectedDate={selectedStudyDate}
+                      onSelectDate={setSelectedStudyDate}
+                      accentColor={accent}
+                      palette={palette}
+                      getSessionsForDate={getStudySessionsForDate}
+                      tasksCountForSelectedDay={summary.total}
+                      deadlinesForSelectedDay={getDeadlinesForDate(
+                        selectedStudyDate.toISOString().slice(0, 10)
+                      )}
+                    />
+                  </View>
+                ) : null}
               </ModeAccentCard>
             )}
 
             {mode && !heroModeLayout && (
-              <ModeAccentCard
-                palette={palette}
-                accentColor={accent}
-                isDark={isDark}
-                style={[styles.card, styles.section]}
-              >
-                <View style={styles.streakCardPad}>
-                  <View style={styles.streakHeaderRow}>
-                    <Text style={[styles.streakLabel, { color: accent }]}>Streak</Text>
-                    <Text style={[styles.streakMeta, { color: palette.textSecondary }]}>
-                      {streak.current} day{streak.current === 1 ? '' : 's'} in a row
-                    </Text>
-                  </View>
-                  <View style={styles.streakRow}>
-                    <ProgressRing
-                      progress={
-                        streak.longest > 0 ? Math.round((streak.current / streak.longest) * 100) : 0
-                      }
-                      size={68}
-                      strokeWidth={6}
-                      fillColor={accent}
-                    />
-                    <View style={styles.streakTextCol}>
-                      <View style={styles.streakInline}>
-                        <MaterialIcons name="local-fire-department" size={20} color={accent} />
-                        <Text style={[styles.streakValue, { color: palette.text }]}>{streak.current}</Text>
-                        <Text style={[styles.streakSub, { color: palette.textMuted }]}>current</Text>
-                      </View>
-                      <View style={styles.streakInline}>
-                        <Text style={[styles.streakValue, { color: palette.text }]}>{streak.longest}</Text>
-                        <Text style={[styles.streakSub, { color: palette.textMuted }]}>longest</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              </ModeAccentCard>
+              <View style={styles.section}>
+                <StreakWidget
+                  current={streak.current}
+                  longest={streak.longest}
+                  accentColor={accent}
+                  palette={palette}
+                />
+              </View>
             )}
 
             {mode && !heroModeLayout && (
@@ -642,6 +898,11 @@ export default function HomeScreen() {
                             ? `Checklist – ${selectedStudyDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`
                             : 'CHECKLIST'
                       }
+                      subtitle={
+                        isSchool && summary.overdueIncomplete > 0
+                          ? `${summary.overdueIncomplete} overdue — stop hiding from the list.`
+                          : undefined
+                      }
                       completedCount={summary.completed}
                       totalCount={summary.total}
                       progress={rate}
@@ -686,31 +947,13 @@ export default function HomeScreen() {
                       collapsible
                       defaultExpanded={false}
                       animateCollapse
+                      checklistTitleSize="large"
                     >
                       {tasksChecklistContent}
                     </CollapsibleChecklist>
                   </View>
                 </ModeAccentCard>
               </View>
-            )}
-
-            {isMoney ? (
-              <FinanceRealityHeroCard
-                message={realityCardMessage}
-                accentColor={accent}
-                messageColor={palette.text}
-                palette={palette}
-                isDark={isDark}
-              />
-            ) : (
-              <BullyMessageCard
-                message={realityCardMessage}
-                accentColor={accent}
-                textColor={palette.text}
-                palette={palette}
-                isDark={isDark}
-                style={styles.card}
-              />
             )}
 
             {!disciplineLoading && mode && (
@@ -728,6 +971,7 @@ export default function HomeScreen() {
                 statusColor={palette.textMuted}
                 weekAvgColor={palette.textMuted}
                 trackColor={palette.border}
+                sparklineScores={isMoney ? disciplineLast7Days.map((d) => d.score) : undefined}
               />
             )}
 
@@ -799,7 +1043,7 @@ const styles = StyleSheet.create({
   },
   loadingText: { ...typography.body, color: colors.textMuted },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 40 },
+  scrollContent: { paddingBottom: homeScrollBottomInset },
   pressed: { opacity: 0.92 },
 
   hero: {
@@ -872,9 +1116,11 @@ const styles = StyleSheet.create({
     ...typography.captionStrong,
   },
 
-  cardsWrap: { paddingHorizontal: spacing.lg },
+  cardsWrap: { paddingHorizontal: homeScreenPadding },
   card: { marginBottom: spacing.md },
-  sectionCardPad: { padding: spacing.lg },
+  /** Inside HomeSectionGroup; vertical rhythm comes from group `gap`. */
+  cardStacked: { marginBottom: 0 },
+  sectionCardPad: { padding: homeCardInnerPadding },
   streakCardPad: { padding: spacing.lg },
   moneyChecklistPad: { paddingVertical: spacing.md },
   streakLabel: {
@@ -936,7 +1182,7 @@ const styles = StyleSheet.create({
     ...typography.captionStrong,
   },
 
-  section: { marginBottom: spacing.md },
+  section: { marginBottom: homeSectionGap },
   moneyChecklistSection: {
     marginTop: spacing.xs,
     marginBottom: spacing.sm,
@@ -971,6 +1217,16 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   addTaskTriggerText: { ...typography.bodyStrong },
+  addTaskWrap: { marginTop: spacing.sm, gap: spacing.sm },
+  addTaskHint: { ...typography.captionStrong, marginTop: spacing.xs },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  chipText: { ...typography.captionStrong, textTransform: 'capitalize' },
   addTaskRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
   addTaskInput: {
     flex: 1,
@@ -997,4 +1253,16 @@ const styles = StyleSheet.create({
   secondaryAction: { flex: 1 },
 
   bottomSpacer: { height: spacing.xxl },
+
+  scheduleToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  scheduleToggleText: { flex: 1, minWidth: 0, gap: 4 },
+  scheduleToggleTitle: { ...typography.bodyStrong },
+  scheduleToggleSub: { ...typography.caption },
 });

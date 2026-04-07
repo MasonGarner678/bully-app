@@ -3,10 +3,10 @@ import { ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { theme } from '@/lib/theme';
-import { MODES } from '@/data/modes';
-import type { ModeId } from '@/data/modes';
-import { OnboardingStepDots } from '@/components/onboarding-step-dots';
+import { theme } from '@/shared/theme/theme';
+import { MODES } from '@/shared/data/modes';
+import type { ModeId } from '@/shared/data/modes';
+import { OnboardingStepDots } from '@/features/auth/components/onboarding-step-dots';
 
 const { colors, spacing, borderRadius, typography } = theme;
 

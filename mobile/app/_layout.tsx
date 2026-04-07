@@ -5,8 +5,11 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
-import { AchievementProvider } from '@/contexts/AchievementContext';
-import { AppearanceProvider, useAppearance } from '@/contexts/AppearanceContext';
+import { AchievementProvider } from '@/features/streaks/contexts/AchievementContext';
+import { GymOsProvider } from '@/features/gym/contexts/GymOsContext';
+import { AppearanceProvider, useAppearance } from '@/shared/contexts/AppearanceContext';
+import { NotificationBootstrap } from '@/shared/components/NotificationBootstrap';
+import { PlusPromptHost } from '@/features/plus/components/PlusPromptHost';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -45,7 +48,9 @@ function RootNavigation() {
           <Stack.Screen name="finance" options={{ headerShown: false }} />
           <Stack.Screen name="daily-check-in" options={{ presentation: 'modal', animation: 'fade' }} />
           <Stack.Screen name="gym-exercise-search" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+          <Stack.Screen name="plus" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
+        <PlusPromptHost />
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
     </GestureHandlerRootView>
@@ -56,7 +61,10 @@ export default function RootLayout() {
   return (
     <AppearanceProvider>
       <AchievementProvider>
-        <RootNavigation />
+        <GymOsProvider>
+          <NotificationBootstrap />
+          <RootNavigation />
+        </GymOsProvider>
       </AchievementProvider>
     </AppearanceProvider>
   );

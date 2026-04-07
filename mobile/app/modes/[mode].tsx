@@ -1,19 +1,22 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/components/buttons';
-import { BullyMessageCard } from '@/components/cards';
-import { theme } from '@/lib/theme';
-import { getModeById } from '@/data/modes';
-import { setSelectedModeId } from '@/lib/storage';
-import type { ModeId } from '@/data/modes';
-import { getBullyMessageForDay } from '@/lib/bullyEngine';
-import { useTodayTasks } from '@/hooks/useTodayTasks';
-import { useStreak } from '@/hooks/useStreak';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { BullyMessageCard } from '@/shared/ui/cards';
+import { theme } from '@/shared/theme/theme';
+import { getModeById } from '@/shared/data/modes';
+import { setSelectedModeId } from '@/shared/services/storage';
+import type { ModeId } from '@/shared/data/modes';
+import { getBullyMessageForDay } from '@/shared/services/bullyEngine';
+import { useTodayTasks } from '@/features/dashboard/hooks/useTodayTasks';
+import { useStreak } from '@/features/streaks/hooks/useStreak';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { checkSubscription } from '@/features/plus/services/plusService';
 
 const { colors, spacing, borderRadius, typography } = theme;
+
+const PLUS_ONLY_MODES: ModeId[] = ['discipline', 'confidence'];
 
 const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name']> = {
   fitness: 'fitness-center',
@@ -31,6 +34,34 @@ export default function ModeDetailScreen() {
   const { streak } = useStreak();
   const { summary } = useTodayTasks(modeId);
   const mode = getModeById(modeId);
+  const [plusGateReady, setPlusGateReady] = useState(!PLUS_ONLY_MODES.includes(modeId));
+
+  useEffect(() => {
+    if (!PLUS_ONLY_MODES.includes(modeId)) {
+      setPlusGateReady(true);
+      return;
+    }
+    let cancelled = false;
+    void checkSubscription().then((s) => {
+      if (cancelled) return;
+      if (!s.isPlus) {
+        router.replace('/plus?trigger=modes');
+        return;
+      }
+      setPlusGateReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modeId, router]);
+
+  if (!plusGateReady) {
+    return (
+      <View style={[styles.container, { backgroundColor: palette.background, justifyContent: 'center' }]}>
+        <ActivityIndicator color={palette.tabActive} />
+      </View>
+    );
+  }
 
   if (!mode) {
     return (

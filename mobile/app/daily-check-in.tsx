@@ -3,13 +3,13 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/components/buttons';
-import { getModeById } from '@/data/modes';
-import { theme } from '@/lib/theme';
-import { getTodayDateStr } from '@/lib/taskStorage';
-import { recordGlobalCheckIn } from '@/lib/discipline';
-import { useStoredPreferences } from '@/hooks/useStoredPreferences';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { getModeById } from '@/shared/data/modes';
+import { theme } from '@/shared/theme/theme';
+import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
+import { recordGlobalCheckIn } from '@/features/streaks/services/discipline';
+import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 

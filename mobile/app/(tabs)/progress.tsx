@@ -1,22 +1,35 @@
-import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatCard } from '@/components/cards';
-import { DisciplineScoreWeekBars } from '@/components/discipline/DisciplineScoreWeekBars';
-import { theme } from '@/lib/theme';
-import { getModeById } from '@/data/modes';
-import { useStoredPreferences } from '@/hooks/useStoredPreferences';
-import { useStreak } from '@/hooks/useStreak';
-import { useTodayTasks } from '@/hooks/useTodayTasks';
-import { useFinance } from '@/hooks/useFinance';
-import { useDisciplineScore } from '@/hooks/useDisciplineScore';
-import { useAppearance } from '@/contexts/AppearanceContext';
-import { getCardShadow } from '@/lib/cardElevation';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { StatCard } from '@/shared/ui/cards';
+import { DisciplineScoreWeekBars } from '@/features/streaks/components/DisciplineScoreWeekBars';
+import { theme } from '@/shared/theme/theme';
+import { getModeById } from '@/shared/data/modes';
+import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
+import { useStreak } from '@/features/streaks/hooks/useStreak';
+import { useTodayTasks } from '@/features/dashboard/hooks/useTodayTasks';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { useDisciplineScore } from '@/features/streaks/hooks/useDisciplineScore';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { getCardShadow } from '@/shared/theme/cardElevation';
+import { checkSubscription } from '@/features/plus/services/plusService';
 
 const { colors, spacing, typography, borderRadius } = theme;
 
 export default function ProgressScreen() {
+  const router = useRouter();
   const { palette, isDark } = useAppearance();
   const { selectedModeId } = useStoredPreferences();
+  const [isPlus, setIsPlus] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void checkSubscription().then((s) => setIsPlus(s.isPlus));
+    }, [])
+  );
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = mode?.primaryColor ?? mode?.color ?? colors.accent;
   const { streak } = useStreak();
@@ -104,12 +117,32 @@ export default function ProgressScreen() {
 
         <View style={styles.chartBlock}>
           {!disciplineLoading && last7Days.length > 0 ? (
-            <DisciplineScoreWeekBars
-              series={last7Days}
-              accentColor={accent}
-              palette={palette}
-              isDark={isDark}
-            />
+            <Pressable
+              onPress={() => {
+                if (!isPlus) router.push('/plus?trigger=analytics');
+              }}
+              style={styles.chartWrap}
+              disabled={isPlus}
+            >
+              <View style={[!isPlus && styles.chartDimmed]}>
+                <DisciplineScoreWeekBars
+                  series={last7Days}
+                  accentColor={accent}
+                  palette={palette}
+                  isDark={isDark}
+                />
+              </View>
+              {!isPlus ? (
+                <View style={[styles.plusOverlay, { backgroundColor: palette.background + 'E6' }]}>
+                  <MaterialIcons name="lock" size={28} color={palette.tabActive} />
+                  <Text style={[styles.plusOverlayTitle, { color: palette.text }]}>Deeper analytics</Text>
+                  <Text style={[styles.plusOverlaySub, { color: palette.textSecondary }]}>
+                    Plus — weekly trends, weak spots, full history
+                  </Text>
+                  <Text style={[styles.plusTap, { color: palette.tabActive }]}>Tap to unlock</Text>
+                </View>
+              ) : null}
+            </Pressable>
           ) : (
             <>
               <Text style={[styles.chartLabel, { color: palette.textMuted }]}>WEEKLY OVERVIEW</Text>
@@ -137,7 +170,7 @@ export default function ProgressScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
-  scrollContent: { padding: spacing.lg, paddingBottom: 40 },
+  scrollContent: { padding: spacing.lg, paddingBottom: 100 },
   header: { marginBottom: spacing.section },
   title: {
     ...typography.h1,
@@ -150,6 +183,17 @@ const styles = StyleSheet.create({
   },
   cards: { gap: spacing.md, marginBottom: spacing.section },
   chartBlock: { marginBottom: spacing.lg },
+  chartWrap: { position: 'relative', borderRadius: borderRadius.lg, overflow: 'hidden' },
+  chartDimmed: { opacity: 0.35 },
+  plusOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  plusOverlayTitle: { ...typography.bodyStrong, fontSize: 17, marginTop: spacing.sm },
+  plusOverlaySub: { ...typography.caption, textAlign: 'center', marginTop: spacing.xs, maxWidth: 260 },
+  plusTap: { ...typography.caption, fontWeight: '700', marginTop: spacing.md },
   chartLabel: {
     ...typography.label,
     color: colors.textMuted,

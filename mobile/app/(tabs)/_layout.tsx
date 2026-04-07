@@ -1,11 +1,14 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { Platform, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HapticTab } from '@/shared/ui/haptic-tab';
+import { IconSymbol } from '@/shared/ui/primitives/icon-symbol';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 export default function TabLayout() {
   const { palette } = useAppearance();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -13,11 +16,13 @@ export default function TabLayout() {
         tabBarActiveTintColor: palette.tabActive,
         tabBarInactiveTintColor: palette.tabInactive,
         tabBarStyle: {
+          height: 52 + insets.bottom,
+          paddingTop: 4,
+          paddingBottom: Math.max(insets.bottom, 6),
           backgroundColor: palette.tabBar,
-          borderTopColor: palette.tabBarBorder,
-          borderTopWidth: 1,
-          paddingTop: 8,
-          height: 64,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: palette.borderLight,
+          elevation: Platform.OS === 'android' ? 3 : 0,
         },
         tabBarLabelStyle: {
           fontSize: 12,

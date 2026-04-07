@@ -12,13 +12,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/components/buttons';
-import { useFinance } from '@/hooks/useFinance';
-import { getTodayDateStr } from '@/lib/taskStorage';
-import { getModeById } from '@/data/modes';
-import type { ExpenseTag } from '@/types/finance';
-import { theme } from '@/lib/theme';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { PrimaryButton } from '@/shared/ui/buttons';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
+import { getModeById } from '@/shared/data/modes';
+import type { ExpenseTag } from '@/features/finance/types/finance';
+import { theme } from '@/shared/theme/theme';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 const { colors, spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -34,7 +34,11 @@ const TAGS: { id: ExpenseTag | 'none'; label: string }[] = [
 export default function AddExpenseScreen() {
   const router = useRouter();
   const { palette } = useAppearance();
-  const { id: editId } = useLocalSearchParams<{ id?: string }>();
+  const { id: editId, categoryId: qCategory, repeat: repeatId } = useLocalSearchParams<{
+    id?: string;
+    categoryId?: string;
+    repeat?: string;
+  }>();
   const { categories, addExpense, updateExpense, deleteExpense, state, refresh } = useFinance();
 
   const [amount, setAmount] = useState('');
@@ -60,6 +64,24 @@ export default function AddExpenseScreen() {
       setTag(e.tag ?? 'none');
     }
   }, [editId, state]);
+
+  useEffect(() => {
+    if (editId || !state) return;
+    if (repeatId) {
+      const t = state.expenses.find((x) => x.id === repeatId);
+      if (t) {
+        setAmount(String(t.amount));
+        setCategoryId(t.categoryId);
+        setDescription(t.description ?? '');
+        setDateStr(getTodayDateStr());
+        setTag(t.tag ?? 'none');
+      }
+      return;
+    }
+    if (qCategory && categories.some((c) => c.id === qCategory)) {
+      setCategoryId(qCategory);
+    }
+  }, [repeatId, qCategory, state, editId, categories]);
 
   const onSave = useCallback(async () => {
     const n = parseFloat(amount.replace(/,/g, ''));
@@ -114,7 +136,7 @@ export default function AddExpenseScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={[styles.label, { color: palette.textMuted }]}>Amount</Text>
+          <Text style={[styles.label, styles.labelFirst, { color: palette.textMuted }]}>Amount</Text>
           <TextInput
             style={[
               styles.input,
@@ -255,6 +277,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   label: { ...typography.captionStrong, color: colors.textMuted, marginBottom: spacing.xs, marginTop: spacing.md },
+  labelFirst: { marginTop: 0 },
   input: {
     backgroundColor: colors.card,
     borderRadius: borderRadius.md,

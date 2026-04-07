@@ -27,6 +27,13 @@
     },
     "plugins": [
       "expo-router",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Bully to set your profile photo."
+        }
+      ],
       [
         "expo-splash-screen",
         {

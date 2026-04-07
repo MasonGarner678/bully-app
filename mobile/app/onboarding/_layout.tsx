@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { OnboardingGuard } from '@/components/onboarding-guard';
-import { theme } from '@/lib/theme';
+import { OnboardingGuard } from '@/features/auth/components/onboarding-guard';
+import { theme } from '@/shared/theme/theme';
 
 export default function OnboardingLayout() {
   return (

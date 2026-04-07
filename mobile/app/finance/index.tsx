@@ -4,11 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { FinanceTrainerSection } from '@/components/finance';
-import { useFinance } from '@/hooks/useFinance';
-import { getModeById } from '@/data/modes';
-import { theme } from '@/lib/theme';
-import { useAppearance } from '@/contexts/AppearanceContext';
+import { FinanceTrainerSection } from '@/features/finance/components';
+import { useFinance } from '@/features/finance/hooks/useFinance';
+import { getModeById } from '@/shared/data/modes';
+import { theme } from '@/shared/theme/theme';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
 
 const { spacing, typography } = theme;
 

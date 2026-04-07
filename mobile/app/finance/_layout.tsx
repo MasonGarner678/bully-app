@@ -12,6 +12,7 @@ export default function FinanceLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="add-expense" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add-income" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="add-subscription" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="budget" />
       <Stack.Screen name="transactions" />
       <Stack.Screen name="check-in" options={{ presentation: 'modal', animation: 'fade' }} />
