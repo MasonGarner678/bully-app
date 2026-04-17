@@ -20,12 +20,20 @@ export type ShoppingPriority = 'high' | 'medium' | 'low';
 export interface ShoppingListItem {
   id: string;
   name: string;
-  /** Estimated price in major currency units (e.g. USD). */
+  /** Unit estimated price in major currency units (e.g. USD). Line ≈ × quantity. */
   estimatedPrice: number;
+  /** Defaults to 1. */
+  quantity?: number;
   category: ShoppingListCategory;
   needKind: ShoppingNeedKind;
   priority: ShoppingPriority;
   purchased: boolean;
+  /** Quick re-add from staples / library. */
+  favorite?: boolean;
+  /** Store or trip label for grouping (e.g. Costco, weekly groceries). */
+  storeLabel?: string;
+  /** When purchased: optional actual line total (receipt reality). */
+  actualPrice?: number;
   note?: string;
   createdAt: string;
   updatedAt: string;
@@ -54,21 +62,33 @@ export const SHOPPING_CATEGORY_ORDER: ShoppingListCategory[] = [
 export function newShoppingListItem(partial: {
   name: string;
   estimatedPrice: number;
+  quantity?: number;
   category: ShoppingListCategory;
   needKind: ShoppingNeedKind;
   priority: ShoppingPriority;
   purchased?: boolean;
+  favorite?: boolean;
+  storeLabel?: string;
+  actualPrice?: number;
   note?: string;
 }): ShoppingListItem {
   const now = new Date().toISOString();
+  const q = Math.max(1, Math.floor(partial.quantity ?? 1));
   return {
     id: newId(),
     name: partial.name.trim(),
     estimatedPrice: Math.max(0, partial.estimatedPrice),
+    quantity: q,
     category: partial.category,
     needKind: partial.needKind,
     priority: partial.priority,
     purchased: partial.purchased ?? false,
+    favorite: partial.favorite ?? false,
+    storeLabel: partial.storeLabel?.trim() || undefined,
+    actualPrice:
+      partial.actualPrice !== undefined && !Number.isNaN(partial.actualPrice)
+        ? Math.max(0, partial.actualPrice)
+        : undefined,
     note: partial.note?.trim() || undefined,
     createdAt: now,
     updatedAt: now,

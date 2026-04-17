@@ -1,5 +1,5 @@
 /**
- * Finance home body — single-screen loop: log → see impact → get coached → repeat.
+ * Finance home body — control center: mission → status → act → drill down → accountability.
  *
  * TODO: PLUS FEATURE - AI financial assistant ("Can I afford this?")
  * TODO: PLUS FEATURE - predictive cash flow
@@ -8,25 +8,41 @@
  * TODO: PLUS FEATURE - bank syncing (@/shared/services/bank — TODO: integrate Plaid)
  * TODO: PLUS FEATURE - automated savings rules
  * TODO: PLUS FEATURE - subscription cancellation tools
+ * TODO: PLUS FEATURE - advanced finance analytics
+ * TODO: PLUS FEATURE - AI money coach recommendations
  */
 
-import React, { useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import React, { useMemo, useCallback, useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFinance } from '@/features/finance/hooks/useFinance';
+import { useShoppingList } from '@/features/finance/hooks/useShoppingList';
 import { BudgetCard } from '@/features/finance/components/BudgetCard';
 import { FinanceTrainerQuickActions } from '@/features/finance/components/FinanceTrainerQuickActions';
 import { FinanceSpendingBreakdown } from '@/features/finance/components/FinanceSpendingBreakdown';
 import { FinanceSubscriptionsSection } from '@/features/finance/components/FinanceSubscriptionsSection';
 import { BankOptionalCard } from '@/features/finance/components/BankOptionalCard';
+import { FinanceMoneyMissionCard } from '@/features/finance/components/FinanceMoneyMissionCard';
+import { FinanceStatusStrip } from '@/features/finance/components/FinanceStatusStrip';
+import { FinanceRealityCheckCard } from '@/features/finance/components/FinanceRealityCheckCard';
+import { FinanceTodayWeekSummary } from '@/features/finance/components/FinanceTodayWeekSummary';
+import { FinanceStreakWidget } from '@/features/finance/components/FinanceStreakWidget';
 import { HomeSectionGroup } from '@/features/dashboard/components/HomeSectionGroup';
 import { theme } from '@/shared/theme/theme';
 import { darkPalette } from '@/shared/theme/appearancePalette';
 import type { AppearancePalette } from '@/shared/theme/appearancePalette';
 import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
 import { currentMonthPrefix } from '@/features/finance/services/financeMetrics';
+import { buildMoneyMission, type MoneyMission } from '@/features/finance/services/financeMoneyMission';
+import { buildFinanceHeroRealityPool } from '@/features/finance/services/financeHeroReality';
+import { shoppingListTotals } from '@/features/finance/services/shoppingListCoaching';
+import { hasGlobalCheckInForDate } from '@/features/streaks/services/discipline';
 import type { ExpenseEntry } from '@/features/finance/types/finance';
+import { useBankIntegration } from '@/features/finance/hooks/useBankIntegration';
+import { usePlusAccess } from '@/features/plus/hooks/usePlusAccess';
+import { financeDailyInsight } from '@/services/api/aiService';
 
 const { spacing, typography } = theme;
 
@@ -55,6 +71,41 @@ export function FinanceTrainerSection({
     addExpense,
     deleteSubscription,
   } = useFinance();
+  const { items: shoppingItems } = useShoppingList();
+  const bank = useBankIntegration();
+  const devPublicToken = process.env.EXPO_PUBLIC_PLAID_DEV_PUBLIC_TOKEN;
+
+  const todayStr = getTodayDateStr();
+  const [checkedInToday, setCheckedInToday] = useState(false);
+  const { isPlus } = usePlusAccess();
+  const [aiMoneyLine, setAiMoneyLine] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPlus || !derived || !state) return;
+    let cancelled = false;
+    void financeDailyInsight({
+      spentToday: derived.spentDay,
+      uncategorized: derived.uncategorizedCount,
+      streakDays: state.streak.current,
+    }).then((r) => {
+      if (!cancelled) setAiMoneyLine(r.message);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPlus, derived, state]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      hasGlobalCheckInForDate(todayStr).then((v) => {
+        if (!cancelled) setCheckedInToday(v);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [todayStr])
+  );
 
   const animateKey = `${state?.expenses.length ?? 0}-${Math.round((derived?.spentMonth ?? 0) * 100)}`;
 
@@ -82,6 +133,42 @@ export function FinanceTrainerSection({
       .slice(0, 5);
   }, [state]);
 
+  const todayExpenseCount = useMemo(() => {
+    if (!state) return 0;
+    return state.expenses.filter((e) => e.date === todayStr).length;
+  }, [state, todayStr]);
+
+  const mission = useMemo(() => {
+    if (!state) return null;
+    return buildMoneyMission(state, {
+      todayStr,
+      shoppingItems,
+      checkedInToday,
+      todayExpenseCount,
+    });
+  }, [state, todayStr, shoppingItems, checkedInToday, todayExpenseCount]);
+
+  const realityMessages = useMemo(() => {
+    if (!state || !derived) return ['No data. No discipline.'];
+    return buildFinanceHeroRealityPool(state, derived.spentMonth, todayStr);
+  }, [state, derived, todayStr]);
+
+  const shoppingOpenEstimate = useMemo(() => shoppingListTotals(shoppingItems).unpurchasedTotal, [shoppingItems]);
+
+  const onMissionCta = useCallback(
+    (m: MoneyMission) => {
+      const paths: Record<MoneyMission['ctaTarget'], string> = {
+        'add-expense': '/finance/add-expense',
+        transactions: '/finance/transactions',
+        'shopping-list': '/finance/shopping-list',
+        'check-in': '/finance/check-in',
+        budget: '/finance/budget',
+      };
+      router.push(paths[m.ctaTarget] as never);
+    },
+    [router]
+  );
+
   const onRepeatExpense = useCallback(
     async (template: ExpenseEntry) => {
       const today = getTodayDateStr();
@@ -91,13 +178,15 @@ export function FinanceTrainerSection({
         description: template.description,
         date: today,
         tag: template.tag ?? null,
+        merchant: template.merchant,
+        sourceType: template.sourceType ?? 'manual',
       });
       await refresh();
     },
     [addExpense, refresh]
   );
 
-  if (loading || !state || !derived) {
+  if (loading || !state || !derived || !mission) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color={accentColor} />
@@ -107,6 +196,56 @@ export function FinanceTrainerSection({
 
   return (
     <View style={styles.container}>
+      <HomeSectionGroup
+        title="Today"
+        subtitle="One job. Then the rest."
+        accentColor={accentColor}
+        palette={palette}
+      >
+        <FinanceMoneyMissionCard
+          palette={palette}
+          accentColor={accentColor}
+          isDark={isDark}
+          mission={mission}
+          onPressCta={onMissionCta}
+        />
+      </HomeSectionGroup>
+
+      <HomeSectionGroup title="Pulse" subtitle="Fast read — no spreadsheet cosplay." accentColor={accentColor} palette={palette}>
+        <FinanceStatusStrip
+          palette={palette}
+          accentColor={accentColor}
+          isDark={isDark}
+          remainingMonth={derived.remaining}
+          spentToday={derived.spentDay}
+          uncategorizedCount={derived.uncategorizedCount}
+          subsDueSoon={derived.subscriptionsDueSoon}
+          shoppingOpenEstimate={shoppingOpenEstimate}
+        />
+        <View style={styles.streakRow}>
+          <FinanceStreakWidget
+            current={state.streak.current}
+            best={state.streak.longest}
+            lastCheckInDate={state.streak.lastActivityDate}
+            accentColor={accentColor}
+            compact
+          />
+        </View>
+        <FinanceTodayWeekSummary
+          spentToday={derived.spentDay}
+          spentWeek={derived.spentWeek}
+          topCategoryLabel={derived.topWeek?.label ?? null}
+          paceLabel={derived.paceLabel}
+          accentColor={accentColor}
+        />
+        {isPlus && aiMoneyLine ? (
+          <View style={[styles.aiHint, { borderColor: palette.border, backgroundColor: palette.surface }]}>
+            <Text style={[styles.aiHintLabel, { color: accentColor }]}>PLUS · AI</Text>
+            <Text style={[styles.aiHintBody, { color: palette.textSecondary }]}>{aiMoneyLine}</Text>
+          </View>
+        ) : null}
+      </HomeSectionGroup>
+
       <HomeSectionGroup
         title="Quick actions"
         subtitle="Log first — shame later."
@@ -206,10 +345,32 @@ export function FinanceTrainerSection({
         />
       </HomeSectionGroup>
 
+      <HomeSectionGroup title="Reality check" accentColor={accentColor} palette={palette}>
+        <FinanceRealityCheckCard messages={realityMessages} accentColor={accentColor} palette={palette} isDark={isDark} />
+      </HomeSectionGroup>
+
       {showBankCard ? (
         <View style={styles.bankBottom}>
-          {/* TODO: integrate Plaid — BankOptionalCard → Link flow; TODO: auto categorize transactions */}
-          <BankOptionalCard accentColor={accentColor} palette={palette} isDark={isDark} />
+          <BankOptionalCard
+            accentColor={accentColor}
+            palette={palette}
+            isDark={isDark}
+            state={bank.state}
+            onConnect={async () => {
+              await bank.createLinkToken();
+              if (devPublicToken) {
+                await bank.connectWithPublicToken(devPublicToken);
+                await bank.syncNow();
+                return;
+              }
+              Alert.alert(
+                'Plaid Link UI pending',
+                'Link token generated, but native Plaid Link is not wired in this build yet. Set EXPO_PUBLIC_PLAID_DEV_PUBLIC_TOKEN for dev connect testing.'
+              );
+            }}
+            onSync={bank.syncNow}
+            onDisconnect={bank.disconnect}
+          />
         </View>
       ) : null}
     </View>
@@ -226,6 +387,9 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     alignItems: 'center',
   },
+  streakRow: {
+    marginBottom: spacing.sm,
+  },
   incomeNote: { ...typography.caption },
   incomeStrong: { ...typography.captionStrong },
   historyLink: {
@@ -238,4 +402,13 @@ const styles = StyleSheet.create({
   },
   historyLinkText: { ...typography.bodyStrong },
   bankBottom: { marginTop: spacing.xs },
+  aiHint: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  aiHintLabel: { ...typography.label, fontSize: 10 },
+  aiHintBody: { ...typography.caption, lineHeight: 18 },
 });

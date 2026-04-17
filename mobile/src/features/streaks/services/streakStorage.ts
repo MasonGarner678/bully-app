@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { StreakStats } from '@/shared/data/mock';
 import { notifyAchievementProgressChanged } from '@/features/streaks/services/achievementEvents';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import { getStreak as getRemoteStreak, upsertStreak } from '@/services/data/userService';
 
 const DEFAULT_STREAK: StreakStats = {
   current: 0,
@@ -15,23 +16,34 @@ const DEFAULT_STREAK: StreakStats = {
 };
 
 export async function getStreak(): Promise<StreakStats> {
-  const raw = await AsyncStorage.getItem(STORAGE_KEYS.streak);
-  if (raw == null) return { ...DEFAULT_STREAK };
   try {
-    const parsed = JSON.parse(raw) as StreakStats;
-    return {
-      current: typeof parsed.current === 'number' ? parsed.current : 0,
-      longest: typeof parsed.longest === 'number' ? parsed.longest : 0,
-      lastCompletedDate: parsed.lastCompletedDate ?? null,
-      groupId: parsed.groupId,
-    };
+    const remote = await getRemoteStreak('discipline');
+    await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(remote));
+    return remote;
   } catch {
-    return { ...DEFAULT_STREAK };
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.streak);
+    if (raw == null) return { ...DEFAULT_STREAK };
+    try {
+      const parsed = JSON.parse(raw) as StreakStats;
+      return {
+        current: typeof parsed.current === 'number' ? parsed.current : 0,
+        longest: typeof parsed.longest === 'number' ? parsed.longest : 0,
+        lastCompletedDate: parsed.lastCompletedDate ?? null,
+        groupId: parsed.groupId,
+      };
+    } catch {
+      return { ...DEFAULT_STREAK };
+    }
   }
 }
 
 export async function setStreak(stats: StreakStats): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(stats));
+  try {
+    await upsertStreak('discipline', stats);
+  } catch {
+    // local cache remains available offline
+  }
   notifyAchievementProgressChanged();
 }
 

@@ -2,7 +2,7 @@
  * Student deadlines: load, add, update, delete. Used by Study Calendar and Deadlines section.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   getDeadlines,
@@ -13,6 +13,8 @@ import {
   getUpcomingDeadlines,
   type Deadline,
 } from '@/features/student/services/deadlineStorage';
+import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
+import { scheduleDeadlineReminder, cancelDeadlineReminder } from '@/shared/services/notificationService';
 
 export function useDeadlines(): {
   deadlines: Deadline[];
@@ -46,6 +48,19 @@ export function useDeadlines(): {
     }, [])
   );
 
+  useEffect(() => {
+    const today = getTodayDateStr();
+    for (const d of deadlines) {
+      if (d.dateStr >= today) {
+        void scheduleDeadlineReminder({
+          deadlineId: d.id,
+          dueDateStr: d.dateStr,
+          title: d.title,
+        });
+      }
+    }
+  }, [deadlines]);
+
   const addDeadline = useCallback(async (d: Omit<Deadline, 'id'>) => {
     const added = await addDeadlineStorage(d);
     setDeadlines((prev) => [...prev, added].sort((a, b) => a.dateStr.localeCompare(b.dateStr)));
@@ -61,6 +76,7 @@ export function useDeadlines(): {
   }, []);
 
   const deleteDeadline = useCallback(async (id: string) => {
+    await cancelDeadlineReminder(id);
     await deleteDeadlineStorage(id);
     setDeadlines((prev) => prev.filter((x) => x.id !== id));
   }, []);

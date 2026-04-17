@@ -12,18 +12,49 @@ const VALID_CATEGORIES = new Set<string>([
   'miscellaneous',
 ]);
 
-function isValidItem(x: unknown): x is ShoppingListItem {
-  if (!x || typeof x !== 'object') return false;
-  const o = x as Record<string, unknown>;
-  if (typeof o.id !== 'string' || typeof o.name !== 'string') return false;
-  if (typeof o.estimatedPrice !== 'number' || Number.isNaN(o.estimatedPrice)) return false;
-  if (typeof o.category !== 'string' || !VALID_CATEGORIES.has(o.category)) return false;
-  if (o.needKind !== 'need' && o.needKind !== 'want') return false;
-  if (o.priority !== 'high' && o.priority !== 'medium' && o.priority !== 'low') return false;
-  if (typeof o.purchased !== 'boolean') return false;
-  if (o.note !== undefined && typeof o.note !== 'string') return false;
-  if (typeof o.createdAt !== 'string' || typeof o.updatedAt !== 'string') return false;
-  return true;
+function normalizeItem(raw: Record<string, unknown>): ShoppingListItem | null {
+  if (typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
+  if (typeof raw.estimatedPrice !== 'number' || Number.isNaN(raw.estimatedPrice)) return null;
+  if (typeof raw.category !== 'string' || !VALID_CATEGORIES.has(raw.category)) return null;
+  if (raw.needKind !== 'need' && raw.needKind !== 'want') return null;
+  if (raw.priority !== 'high' && raw.priority !== 'medium' && raw.priority !== 'low') return null;
+  if (typeof raw.purchased !== 'boolean') return null;
+  if (raw.note !== undefined && typeof raw.note !== 'string') return null;
+  if (typeof raw.createdAt !== 'string' || typeof raw.updatedAt !== 'string') return null;
+
+  let quantity = 1;
+  if (raw.quantity !== undefined) {
+    if (typeof raw.quantity !== 'number' || Number.isNaN(raw.quantity) || raw.quantity < 1) quantity = 1;
+    else quantity = Math.floor(raw.quantity);
+  }
+
+  let favorite = false;
+  if (raw.favorite === true) favorite = true;
+
+  let storeLabel: string | undefined;
+  if (typeof raw.storeLabel === 'string' && raw.storeLabel.trim()) storeLabel = raw.storeLabel.trim();
+
+  let actualPrice: number | undefined;
+  if (typeof raw.actualPrice === 'number' && !Number.isNaN(raw.actualPrice) && raw.actualPrice >= 0) {
+    actualPrice = raw.actualPrice;
+  }
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    estimatedPrice: raw.estimatedPrice,
+    quantity,
+    category: raw.category as ShoppingListCategory,
+    needKind: raw.needKind as ShoppingNeedKind,
+    priority: raw.priority as ShoppingPriority,
+    purchased: raw.purchased,
+    favorite,
+    storeLabel,
+    actualPrice,
+    note: raw.note !== undefined ? (raw.note as string) : undefined,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
 }
 
 export async function loadShoppingList(): Promise<ShoppingListItem[]> {
@@ -32,7 +63,13 @@ export async function loadShoppingList(): Promise<ShoppingListItem[]> {
   try {
     const p = JSON.parse(raw) as unknown;
     if (!Array.isArray(p)) return [];
-    return p.filter(isValidItem);
+    const out: ShoppingListItem[] = [];
+    for (const el of p) {
+      if (!el || typeof el !== 'object') continue;
+      const n = normalizeItem(el as Record<string, unknown>);
+      if (n) out.push(n);
+    }
+    return out;
   } catch {
     return [];
   }
@@ -47,21 +84,39 @@ export function patchShoppingItem(
   patch: Partial<{
     name: string;
     estimatedPrice: number;
+    quantity: number;
     category: ShoppingListCategory;
     needKind: ShoppingNeedKind;
     priority: ShoppingPriority;
     purchased: boolean;
+    favorite?: boolean;
+    storeLabel: string | undefined;
+    actualPrice: number | undefined;
     note: string | undefined;
   }>
 ): ShoppingListItem {
   const now = new Date().toISOString();
+  const nextQty =
+    patch.quantity !== undefined
+      ? Math.max(1, Math.floor(patch.quantity))
+      : (item.quantity ?? 1);
   return {
     ...item,
     ...patch,
     name: patch.name !== undefined ? patch.name.trim() : item.name,
     estimatedPrice:
       patch.estimatedPrice !== undefined ? Math.max(0, patch.estimatedPrice) : item.estimatedPrice,
+    quantity: nextQty,
+    favorite: patch.favorite !== undefined ? patch.favorite : (item.favorite ?? false),
     note: patch.note !== undefined ? (patch.note.trim() || undefined) : item.note,
+    storeLabel:
+      patch.storeLabel !== undefined ? (patch.storeLabel.trim() || undefined) : item.storeLabel,
+    actualPrice:
+      'actualPrice' in patch
+        ? patch.actualPrice !== undefined && patch.actualPrice >= 0
+          ? patch.actualPrice
+          : undefined
+        : item.actualPrice,
     updatedAt: now,
   };
 }

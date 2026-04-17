@@ -13,6 +13,13 @@ import {
   type StudySessionsMap,
 } from '@/features/student/services/studyProgressStorage';
 
+function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function useStudyProgress(): {
   sessionsToday: number;
   sessionsByDate: StudySessionsMap;
@@ -26,8 +33,10 @@ export function useStudyProgress(): {
   const [isLoading, setIsLoading] = useState(true);
 
   const refresh = useCallback(async () => {
+    setIsLoading(true);
     const map = await getStudySessions();
     setSessionsByDate(map);
+    setIsLoading(false);
   }, []);
 
   useFocusEffect(
@@ -54,7 +63,7 @@ export function useStudyProgress(): {
 
   const getSessionsForDate = useCallback(
     (date: Date): DayStudyData => {
-      const key = date.toISOString().slice(0, 10);
+      const key = toLocalDateKey(date);
       return sessionsByDate[key] ?? { sessions: 0 };
     },
     [sessionsByDate]

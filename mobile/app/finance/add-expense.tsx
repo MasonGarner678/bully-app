@@ -44,6 +44,7 @@ export default function AddExpenseScreen() {
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? 'food');
   const [description, setDescription] = useState('');
+  const [merchant, setMerchant] = useState('');
   const [dateStr, setDateStr] = useState(getTodayDateStr());
   const [tag, setTag] = useState<ExpenseTag | 'none'>('none');
 
@@ -60,6 +61,7 @@ export default function AddExpenseScreen() {
       setAmount(String(e.amount));
       setCategoryId(e.categoryId);
       setDescription(e.description ?? '');
+      setMerchant(e.merchant ?? '');
       setDateStr(e.date);
       setTag(e.tag ?? 'none');
     }
@@ -73,6 +75,7 @@ export default function AddExpenseScreen() {
         setAmount(String(t.amount));
         setCategoryId(t.categoryId);
         setDescription(t.description ?? '');
+        setMerchant(t.merchant ?? '');
         setDateStr(getTodayDateStr());
         setTag(t.tag ?? 'none');
       }
@@ -87,6 +90,7 @@ export default function AddExpenseScreen() {
     const n = parseFloat(amount.replace(/,/g, ''));
     if (Number.isNaN(n) || n < 0) return;
     const tagVal = tag === 'none' ? null : tag;
+    const merch = merchant.trim() || undefined;
     if (editId) {
       await updateExpense(editId, {
         amount: n,
@@ -94,6 +98,8 @@ export default function AddExpenseScreen() {
         description: description.trim() || undefined,
         date: dateStr,
         tag: tagVal,
+        merchant: merch,
+        sourceType: 'manual',
       });
     } else {
       await addExpense({
@@ -102,11 +108,13 @@ export default function AddExpenseScreen() {
         description: description.trim() || undefined,
         date: dateStr,
         tag: tagVal,
+        merchant: merch,
+        sourceType: 'manual',
       });
     }
     await refresh();
     router.back();
-  }, [amount, categoryId, description, dateStr, tag, editId, addExpense, updateExpense, refresh, router]);
+  }, [amount, categoryId, description, merchant, dateStr, tag, editId, addExpense, updateExpense, refresh, router]);
 
   const onDelete = useCallback(async () => {
     if (!editId) return;
@@ -197,6 +205,22 @@ export default function AddExpenseScreen() {
             placeholderTextColor={palette.textMuted}
             value={description}
             onChangeText={setDescription}
+          />
+
+          <Text style={[styles.label, { color: palette.textMuted }]}>Merchant (optional)</Text>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                color: palette.text,
+              },
+            ]}
+            placeholder="Store or payee"
+            placeholderTextColor={palette.textMuted}
+            value={merchant}
+            onChangeText={setMerchant}
           />
 
           <Text style={[styles.label, { color: palette.textMuted }]}>Date (YYYY-MM-DD)</Text>

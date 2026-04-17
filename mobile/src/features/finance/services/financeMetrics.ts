@@ -1,4 +1,4 @@
-import type { ExpenseEntry, FinanceState } from '@/features/finance/types/finance';
+import type { ExpenseEntry, FinanceState, SubscriptionEntry } from '@/features/finance/types/finance';
 import { categoryName } from '@/features/finance/services/financeStorage';
 
 export function todayStr(): string {
@@ -106,4 +106,27 @@ export function budgetPercentUsed(state: FinanceState): number {
   if (cap <= 0) return 0;
   const spent = spentThisMonth(state.expenses);
   return Math.min(100, Math.round((spent / cap) * 100));
+}
+
+export function uncategorizedExpenseCount(expenses: ExpenseEntry[]): number {
+  return expenses.filter((e) => e.categoryId === 'uncategorized').length;
+}
+
+export function subscriptionsDueWithinDays(
+  subscriptions: SubscriptionEntry[],
+  todayStr: string,
+  withinDays: number
+): SubscriptionEntry[] {
+  const t0 = new Date(`${todayStr}T12:00:00`).getTime();
+  return subscriptions.filter((s) => {
+    const d = new Date(`${s.nextChargeDate}T12:00:00`).getTime();
+    const days = Math.round((d - t0) / 86400000);
+    return days >= 0 && days <= withinDays;
+  });
+}
+
+/** Rough daily allowance from monthly cap (30-day spread). */
+export function dailyBudgetAllowance(monthlyTotal: number): number {
+  if (monthlyTotal <= 0) return 0;
+  return monthlyTotal / 30;
 }

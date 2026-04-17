@@ -26,9 +26,11 @@ import { filterExerciseLibrary, formatExerciseFilterLabel, type ExerciseSearchFi
 import {
   appendExerciseToCustomWorkout,
   focusCustomWorkoutTabFromLibrary,
+  getGymBuilderLabel,
 } from '@/features/gym/services/gymCustomWorkoutBridge';
 import { getCardShadow } from '@/shared/theme/cardElevation';
 import { theme } from '@/shared/theme/theme';
+import { loadGymWorkspaceState, saveGymWorkspaceState, pushRecentId } from '@/features/gym/services/gymWorkspaceStorage';
 
 const { spacing, borderRadius, typography } = theme;
 
@@ -70,6 +72,33 @@ export default function GymExerciseSearchScreen() {
   const [category, setCategory] = useState<ExerciseSearchFilters['category']>('all');
   const [muscle, setMuscle] = useState<string | 'all'>('all');
   const [equipment, setEquipment] = useState<string | 'all'>('all');
+  const [favoriteExerciseIds, setFavoriteExerciseIds] = useState<string[]>([]);
+  const [recentExerciseIds, setRecentExerciseIds] = useState<string[]>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const workspace = await loadGymWorkspaceState();
+      if (cancelled) return;
+      setFavoriteExerciseIds(workspace.favoriteExerciseIds);
+      setRecentExerciseIds(workspace.recentExerciseIds);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistExerciseWorkspace = useCallback(
+    async (nextFavorites: string[], nextRecents: string[]) => {
+      const workspace = await loadGymWorkspaceState();
+      await saveGymWorkspaceState({
+        ...workspace,
+        favoriteExerciseIds: nextFavorites,
+        recentExerciseIds: nextRecents,
+      });
+    },
+    []
+  );
 
   const muscleOptions = useMemo(() => getExerciseLibraryMuscleOptions(EXERCISE_LIBRARY), []);
   const equipmentOptions = useMemo(() => getExerciseLibraryEquipmentOptions(EXERCISE_LIBRARY), []);
@@ -85,6 +114,15 @@ export default function GymExerciseSearchScreen() {
     [query, category, muscle, equipment]
   );
 
+  const favoriteEntries = useMemo(
+    () => favoriteExerciseIds.map((id) => EXERCISE_LIBRARY.find((item) => item.id === id)).filter((item): item is ExerciseLibraryEntry => !!item),
+    [favoriteExerciseIds]
+  );
+  const recentEntries = useMemo(
+    () => recentExerciseIds.map((id) => EXERCISE_LIBRARY.find((item) => item.id === id)).filter((item): item is ExerciseLibraryEntry => !!item),
+    [recentExerciseIds]
+  );
+
   const confirmAdd = useCallback(
     (entry: ExerciseLibraryEntry) => {
       const gymEx = libraryEntryToGymExercise(entry);
@@ -97,14 +135,17 @@ export default function GymExerciseSearchScreen() {
         );
         return;
       }
+      const nextRecents = pushRecentId(recentExerciseIds, entry.id);
+      setRecentExerciseIds(nextRecents);
+      void persistExerciseWorkspace(favoriteExerciseIds, nextRecents);
       const repLabel = typeof gymEx.reps === 'number' ? String(gymEx.reps) : gymEx.reps;
       Alert.alert(
-        'Added to Custom workout',
-        `${entry.name} · ${gymEx.sets}×${repLabel}\n${result.totalExercises} exercise${result.totalExercises === 1 ? '' : 's'} in your custom plan.`,
+        `Added to ${getGymBuilderLabel()}`,
+        `${entry.name} · ${gymEx.sets}×${repLabel}\n${result.totalExercises} exercise${result.totalExercises === 1 ? '' : 's'} in the builder.`,
         [
           { text: 'Keep browsing', style: 'cancel' },
           {
-            text: 'View Custom workout',
+            text: 'View builder',
             onPress: () => {
               focusCustomWorkoutTabFromLibrary();
               router.back();
@@ -113,7 +154,18 @@ export default function GymExerciseSearchScreen() {
         ]
       );
     },
-    [router]
+    [favoriteExerciseIds, persistExerciseWorkspace, recentExerciseIds, router]
+  );
+
+  const toggleFavoriteExercise = useCallback(
+    (entryId: string) => {
+      setFavoriteExerciseIds((prev) => {
+        const next = prev.includes(entryId) ? prev.filter((id) => id !== entryId) : [entryId, ...prev];
+        void persistExerciseWorkspace(next, recentExerciseIds);
+        return next;
+      });
+    },
+    [persistExerciseWorkspace, recentExerciseIds]
   );
 
   const renderItem = useCallback(
@@ -147,6 +199,13 @@ export default function GymExerciseSearchScreen() {
               {item.defaultSets}×{typeof item.defaultReps === 'number' ? item.defaultReps : item.defaultReps}
               {item.difficulty ? ` · ${item.difficulty}` : ''}
             </Text>
+            <Pressable onPress={() => toggleFavoriteExercise(item.id)} hitSlop={8}>
+              <MaterialIcons
+                name={favoriteExerciseIds.includes(item.id) ? 'favorite' : 'favorite-border'}
+                size={18}
+                color={palette.tabActive}
+              />
+            </Pressable>
             <Pressable
               onPress={() => confirmAdd(item)}
               style={[styles.addBtn, { backgroundColor: palette.tabActive }]}
@@ -159,7 +218,7 @@ export default function GymExerciseSearchScreen() {
         </View>
       </View>
     ),
-    [palette, lift, confirmAdd]
+    [palette, lift, confirmAdd, favoriteExerciseIds, toggleFavoriteExercise]
   );
 
   return (
@@ -191,6 +250,26 @@ export default function GymExerciseSearchScreen() {
       </View>
 
       <Text style={[styles.filterHeading, { color: palette.textMuted }]}>Category</Text>
+      {favoriteEntries.length > 0 ? (
+        <>
+          <Text style={[styles.filterHeading, { color: palette.textMuted }]}>Favorites</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {favoriteEntries.slice(0, 8).map((entry) => (
+              <Chip key={`fav-${entry.id}`} label={entry.name} active={false} onPress={() => setQuery(entry.name)} palette={palette} />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+      {recentEntries.length > 0 ? (
+        <>
+          <Text style={[styles.filterHeading, { color: palette.textMuted }]}>Recent</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {recentEntries.slice(0, 8).map((entry) => (
+              <Chip key={`recent-${entry.id}`} label={entry.name} active={false} onPress={() => setQuery(entry.name)} palette={palette} />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         {EXERCISE_LIBRARY_CATEGORY_LABELS.map((c) => (
           <Chip

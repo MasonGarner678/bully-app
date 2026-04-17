@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,20 @@ import { STUDY_CONTENT_LIBRARY } from '@/features/student/data/studyContentLibra
 import { useStudyContent } from '@/features/student/hooks/useStudyContent';
 import type { Deadline } from '@/features/student/services/deadlineStorage';
 import { getUpcomingDeadlines } from '@/features/student/services/deadlineStorage';
+import {
+  getTodayDateStr,
+  type DayStudyData,
+  type StudySessionsMap,
+} from '@/features/student/services/studyProgressStorage';
+import { buildStudyMission } from '@/features/student/services/studentStudyMission';
+import {
+  consecutiveStudyDaysEndingAt,
+  sessionsInRollingDays,
+} from '@/features/student/services/studentStudyStreak';
+import { buildStudentHeroRealityPool } from '@/features/student/services/studentHeroReality';
+import { StudentStudyMissionCard } from '@/features/student/components/StudentStudyMissionCard';
+import { StudentStatusStrip } from '@/features/student/components/StudentStatusStrip';
+import { FinanceRealityCheckCard } from '@/features/finance/components/FinanceRealityCheckCard';
 import { darkPalette } from '@/shared/theme/appearancePalette';
 import type { AppearancePalette } from '@/shared/theme/appearancePalette';
 import { createStudentDashboardStyles } from './studentDashboardStyles';
@@ -31,8 +45,16 @@ import {
   type CustomStudySet,
   type StudyContentMode,
   type StudyContentSet,
+  type StudyMasteryLevel,
   type StudySubject,
 } from '@/features/student/types/studyContent';
+
+function masteryHint(m?: StudyMasteryLevel): string {
+  if (!m || m === 'not_started') return '';
+  if (m === 'in_progress') return ' · in progress';
+  if (m === 'reviewed') return ' · reviewed';
+  return ' · strong';
+}
 
 function formatDeadlineDate(dateStr: string): string {
   const d = new Date(dateStr + 'T12:00:00');
@@ -65,6 +87,8 @@ interface StudentDashboardSectionProps {
   palette?: AppearancePalette;
   isDark?: boolean;
   sessionsToday?: number;
+  sessionsByDate: StudySessionsMap;
+  disciplineStreakDays: number;
   onStudySessionComplete?: (methodId?: string) => void;
   selectedStudyDate?: Date;
   deadlines: Deadline[];
@@ -78,6 +102,8 @@ export function StudentDashboardSection({
   palette: paletteProp,
   isDark: isDarkProp,
   sessionsToday = 0,
+  sessionsByDate,
+  disciplineStreakDays,
   onStudySessionComplete,
   selectedStudyDate = new Date(),
   deadlines,
@@ -146,6 +172,64 @@ export function StudentDashboardSection({
   const selectedCustom = visibleCustom.find((s) => s.id === selectedContentId) ?? null;
   const selectedContent = (selectedCustom as CustomStudySet | null) ?? (selectedPremade as StudyContentSet | null);
 
+  const todayStr = getTodayDateStr();
+  const hasStudyHistory = useMemo(
+    () => Object.values(sessionsByDate).some((d: DayStudyData) => (d?.sessions ?? 0) > 0),
+    [sessionsByDate]
+  );
+  const overdueDeadlineCount = useMemo(
+    () => deadlines.filter((d) => d.dateStr < todayStr).length,
+    [deadlines, todayStr]
+  );
+  const dueSoonCount = useMemo(() => {
+    const end = new Date(`${todayStr}T12:00:00`);
+    end.setDate(end.getDate() + 3);
+    const endStr = end.toISOString().slice(0, 10);
+    return deadlines.filter((d) => d.dateStr >= todayStr && d.dateStr <= endStr).length;
+  }, [deadlines, todayStr]);
+
+  const studyMission = useMemo(
+    () =>
+      buildStudyMission({
+        todayStr,
+        deadlines,
+        sessionsToday,
+        sessionsByDate,
+        continueTitle: selectedContent?.title,
+        continueSubject: selectedContent?.subject,
+      }),
+    [
+      todayStr,
+      deadlines,
+      sessionsToday,
+      sessionsByDate,
+      selectedContent?.title,
+      selectedContent?.subject,
+    ]
+  );
+
+  const studentRealityMessages = useMemo(
+    () =>
+      buildStudentHeroRealityPool({
+        todayStr,
+        disciplineStreakDays,
+        sessionsByDate,
+        overdueDeadlineCount,
+        hasStudyHistory,
+      }),
+    [todayStr, disciplineStreakDays, sessionsByDate, overdueDeadlineCount, hasStudyHistory]
+  );
+
+  const weekSessionCount = useMemo(
+    () => sessionsInRollingDays(sessionsByDate, todayStr, 7),
+    [sessionsByDate, todayStr]
+  );
+  const studyStreakDays = useMemo(
+    () => consecutiveStudyDaysEndingAt(sessionsByDate, todayStr),
+    [sessionsByDate, todayStr]
+  );
+  const estMinutesWeek = weekSessionCount * 25;
+
   const { config, state, start, pause, reset, updateConfig, timeLabel } = usePomodoroTimer({
     workMinutes: selectedMethod?.timerConfig?.workMinutes ?? 25,
     breakMinutes: selectedMethod?.timerConfig?.breakMinutes ?? 5,
@@ -178,11 +262,32 @@ export function StudentDashboardSection({
     prevCompletedRef.current = state.completedWorkSessions;
     if (justCompleted) {
       onStudySessionComplete?.(selectedMethodId ?? undefined);
+      const sc = selectedContent;
+      if (sc && 'createdAt' in sc) {
+        const set = sc as CustomStudySet;
+        const n = (set.sessionCount ?? 0) + 1;
+        const masteryLevel: StudyMasteryLevel = n >= 3 ? 'strong' : n >= 2 ? 'reviewed' : 'in_progress';
+        const now = new Date().toISOString();
+        void upsertSet({
+          ...set,
+          sessionCount: n,
+          masteryLevel,
+          lastStudiedAt: now,
+          updatedAt: now,
+        });
+      }
       setShowSessionCompleteMessage(true);
       const t = setTimeout(() => setShowSessionCompleteMessage(false), 2200);
       return () => clearTimeout(t);
     }
-  }, [state.phase, state.completedWorkSessions, selectedMethodId, onStudySessionComplete]);
+  }, [
+    state.phase,
+    state.completedWorkSessions,
+    selectedMethodId,
+    onStudySessionComplete,
+    selectedContent,
+    upsertSet,
+  ]);
 
   const applyCustomTimes = () => {
     const work = Number(workMinutes) || config.workMinutes;
@@ -521,6 +626,7 @@ export function StudentDashboardSection({
                 <Text style={styles.contentSetTitle}>{set.title}</Text>
                 <Text style={styles.contentSetMeta}>
                   {STUDY_SUBJECT_LABELS[set.subject]} · {countLabel}
+                  {isCustomSet ? masteryHint((set as CustomStudySet).masteryLevel) : ''}
                 </Text>
                 <Text style={styles.contentSetSummary} numberOfLines={2}>
                   {set.summary ?? set.topic}
@@ -803,6 +909,16 @@ export function StudentDashboardSection({
             </Pressable>
           ))
         )}
+      </View>
+
+      <View style={{ marginBottom: 16 }}>
+        <FinanceRealityCheckCard
+          messages={studentRealityMessages}
+          accentColor={accentColor}
+          palette={palette}
+          isDark={isDark}
+          kicker="STUDY REALITY"
+        />
       </View>
 
       <Modal visible={contentEditorOpen} transparent animationType="fade">

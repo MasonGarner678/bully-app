@@ -11,6 +11,8 @@ export interface FinanceCategory {
   isCustom?: boolean;
 }
 
+export type ExpenseSourceType = 'manual' | 'bank';
+
 export interface ExpenseEntry {
   id: string;
   amount: number;
@@ -20,6 +22,9 @@ export interface ExpenseEntry {
   date: string;
   tag?: ExpenseTag | null;
   createdAt: string;
+  /** manual = user entry; bank = synced pipeline */
+  sourceType?: ExpenseSourceType;
+  merchant?: string;
 }
 
 export interface IncomeEntry {
@@ -78,6 +83,7 @@ export interface FinanceState {
 }
 
 export const BUILTIN_FINANCE_CATEGORIES: readonly FinanceCategory[] = [
+  { id: 'uncategorized', name: 'Uncategorized' },
   { id: 'food', name: 'Food' },
   { id: 'gas', name: 'Gas' },
   { id: 'rent', name: 'Rent' },

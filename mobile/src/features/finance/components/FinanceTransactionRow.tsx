@@ -12,6 +12,9 @@ export interface FinanceTransactionRowProps {
   title: string;
   dateStr: string;
   tag?: string | null;
+  merchant?: string | null;
+  /** manual = user entry; bank = synced pipeline */
+  sourceType?: 'manual' | 'bank' | null;
   onPress?: () => void;
   onSwipeDelete?: () => void;
   style?: ViewStyle;
@@ -43,6 +46,8 @@ function RowInner({
   title,
   dateStr,
   tag,
+  merchant,
+  sourceType,
   onPress,
   style,
   palette: paletteProp,
@@ -73,9 +78,11 @@ function RowInner({
         <Text style={[styles.title, { color: p.textSecondary }]} numberOfLines={1}>
           {title || categoryLabel}
         </Text>
-        <Text style={[styles.meta, { color: p.textMuted }]}>
+        <Text style={[styles.meta, { color: p.textMuted }]} numberOfLines={2}>
           {categoryLabel}
           {tag ? ` · ${tag}` : ''}
+          {merchant?.trim() ? ` · ${merchant.trim()}` : ''}
+          {sourceType === 'bank' ? ' · bank' : ''}
         </Text>
       </View>
       <Text style={[styles.date, { color: p.textMuted }]}>{formatDate(dateStr)}</Text>
@@ -99,6 +106,8 @@ export function FinanceTransactionRow({
   title,
   dateStr,
   tag,
+  merchant,
+  sourceType,
   onPress,
   onSwipeDelete,
   style,
@@ -121,6 +130,8 @@ export function FinanceTransactionRow({
           title={title}
           dateStr={dateStr}
           tag={tag}
+          merchant={merchant}
+          sourceType={sourceType}
           onPress={onPress}
           style={style}
           palette={p}
@@ -136,6 +147,8 @@ export function FinanceTransactionRow({
       title={title}
       dateStr={dateStr}
       tag={tag}
+      merchant={merchant}
+      sourceType={sourceType}
       onPress={onPress}
       style={style}
       palette={p}

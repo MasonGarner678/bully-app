@@ -27,6 +27,7 @@ import {
   type ExercisePerformanceRecord,
   type SessionLogEntry,
 } from '@/features/gym/services/gymOsStorage';
+import type { GymLastSessionSummary } from '@/features/gym/services/gymWorkspaceStorage';
 import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
 import { incrementCompletedWorkoutsCount } from '@/features/gym/services/gymProgressStorage';
 import { sendBehaviorNotification } from '@/shared/services/notificationService';
@@ -36,6 +37,7 @@ type GymOsContextValue = {
   performances: Record<string, ExercisePerformanceRecord>;
   adjustments: Record<string, WorkoutAdjustment>;
   sessionLogs: SessionLogEntry[];
+  lastSessionSummary: GymLastSessionSummary | null;
   activeWorkoutSession: GymWorkout | null;
   sessionExerciseCompleted: boolean[];
   sessionSetsDone: number[];
@@ -65,6 +67,7 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
   const [performances, setPerformances] = useState<Record<string, ExercisePerformanceRecord>>({});
   const [adjustments, setAdjustments] = useState<Record<string, WorkoutAdjustment>>({});
   const [sessionLogs, setSessionLogs] = useState<SessionLogEntry[]>([]);
+  const [lastSessionSummary, setLastSessionSummary] = useState<GymLastSessionSummary | null>(null);
   const [activeWorkoutSession, setActiveWorkoutSession] = useState<GymWorkout | null>(null);
   const [sessionExerciseCompleted, setSessionExerciseCompleted] = useState<boolean[]>([]);
   const [sessionSetsDone, setSessionSetsDone] = useState<number[]>([]);
@@ -185,6 +188,7 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
       await appendSessionLog({
         date: dateStr,
         workoutId: workout.id,
+        workoutName: workout.name,
         outcome,
         durationSec,
         volume,
@@ -203,6 +207,10 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
       if (outcome === 'completed') {
         const now = new Date().toISOString();
         const perfNext = { ...(await loadExercisePerformances()) };
+        const previousCompleted = sessionLogs
+          .filter((log) => log.workoutId === workout.id && log.outcome === 'completed')
+          .slice(-1)[0];
+        let newPrCount = 0;
         for (let i = 0; i < workout.exercises.length; i++) {
           const key = gymExerciseKey(workout.id, i);
           const ex = workout.exercises[i]!;
@@ -216,6 +224,9 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
               ? Math.max(prev?.bestWeight ?? 0, w)
               : (prev?.bestWeight ?? null);
           const bestReps = Math.max(prev?.bestReps ?? 0, repsVal);
+          if ((w != null && w > 0 && bestWeight != null && bestWeight > (prev?.bestWeight ?? 0)) || bestReps > (prev?.bestReps ?? 0)) {
+            newPrCount += 1;
+          }
           perfNext[key] = {
             lastWeight,
             lastReps,
@@ -227,6 +238,27 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
         setPerformances(perfNext);
         await saveExercisePerformances(perfNext);
         await incrementCompletedWorkoutsCount();
+        setLastSessionSummary({
+          workoutId: workout.id,
+          workoutName: workout.name,
+          outcome,
+          durationSec,
+          volume,
+          newPrCount,
+          beatLastTime: previousCompleted ? volume > previousCompleted.volume : false,
+          completedAt: now,
+        });
+      } else {
+        setLastSessionSummary({
+          workoutId: workout.id,
+          workoutName: workout.name,
+          outcome,
+          durationSec,
+          volume,
+          newPrCount: 0,
+          beatLastTime: false,
+          completedAt: new Date().toISOString(),
+        });
       }
 
       setActiveWorkoutSession(null);
@@ -237,7 +269,7 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
       await saveActiveSession(null);
       await refreshLogs();
     },
-    [activeWorkoutSession, sessionSetsDone, exerciseWeightsKg, refreshLogs]
+    [activeWorkoutSession, sessionSetsDone, exerciseWeightsKg, refreshLogs, sessionLogs]
   );
 
   const value = useMemo<GymOsContextValue>(
@@ -246,6 +278,7 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
       performances,
       adjustments,
       sessionLogs,
+      lastSessionSummary,
       activeWorkoutSession,
       sessionExerciseCompleted,
       sessionSetsDone,
@@ -263,6 +296,7 @@ export function GymOsProvider({ children }: { children: React.ReactNode }) {
       performances,
       adjustments,
       sessionLogs,
+      lastSessionSummary,
       activeWorkoutSession,
       sessionExerciseCompleted,
       sessionSetsDone,

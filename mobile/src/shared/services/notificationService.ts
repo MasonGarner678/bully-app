@@ -443,3 +443,55 @@ export async function maybeNudgeNoActivity(input: {
   if (total <= 0 || completed > 0) return;
   await sendBehaviorNotification('no_activity', { todayStr });
 }
+
+const DEADLINE_PREFIX = 'bully-deadline-';
+
+/** Fire morning before due date (local device time). */
+export async function scheduleDeadlineReminder(input: {
+  deadlineId: string;
+  dueDateStr: string;
+  title: string;
+}): Promise<void> {
+  if (!(await isUsable())) return;
+  const id = `${DEADLINE_PREFIX}${input.deadlineId}`;
+  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  const due = new Date(`${input.dueDateStr}T12:00:00`);
+  const fire = new Date(due);
+  fire.setDate(fire.getDate() - 1);
+  fire.setHours(9, 0, 0, 0);
+  if (fire.getTime() <= Date.now()) return;
+  const channelId = await androidChannelId();
+  await Notifications.scheduleNotificationAsync({
+    identifier: id,
+    content: {
+      title: 'Bully',
+      body: `“${input.title}” is due tomorrow. Don’t act surprised.`,
+      sound: true,
+    },
+    trigger: { type: SchedulableTriggerInputTypes.DATE, date: fire, ...(channelId ? { channelId } : {}) },
+  });
+}
+
+export async function cancelDeadlineReminder(deadlineId: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await Notifications.cancelScheduledNotificationAsync(`${DEADLINE_PREFIX}${deadlineId}`).catch(() => {});
+}
+
+/** Generic nudge when today’s mission loop is still empty (evening). */
+export async function notifyMissionStillOpen(body: string): Promise<void> {
+  if (!(await isUsable())) return;
+  const channelId = await androidChannelId();
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Bully', body, sound: true },
+    trigger: { type: SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, ...(channelId ? { channelId } : {}) },
+  });
+}
+
+export async function notifyGroupChallengeReminder(body: string): Promise<void> {
+  if (!(await isUsable())) return;
+  const channelId = await androidChannelId();
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Bully · Crew', body, sound: true },
+    trigger: { type: SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, ...(channelId ? { channelId } : {}) },
+  });
+}

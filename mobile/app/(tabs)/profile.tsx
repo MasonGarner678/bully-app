@@ -387,6 +387,18 @@ export default function ProfileScreen() {
           </Pressable>
         </SectionCard>
 
+        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>CREW</Text>
+        <SectionCard palette={palette} isDark={isDark}>
+          <Pressable
+            onPress={() => router.push('/group' as never)}
+            style={[styles.moreModes, { borderColor: palette.borderLight }]}
+          >
+            <MaterialIcons name="groups" size={20} color={palette.tabActive} />
+            <Text style={[styles.moreModesText, { color: palette.tabActive }]}>Groups & challenges</Text>
+            <MaterialIcons name="arrow-forward" size={18} color={palette.tabActive} />
+          </Pressable>
+        </SectionCard>
+
         <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>BULLY INTENSITY</Text>
         <SectionCard palette={palette} isDark={isDark}>
           {INTENSITY_META.map((opt) => {

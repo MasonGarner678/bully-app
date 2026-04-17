@@ -1,20 +1,43 @@
-/**
- * Plaid client boundary — no network calls until backend + native SDK are wired.
- *
- * TODO: integrate Plaid — Link (link_token), item/public_token exchange,
- *       Transactions Sync / recurring streams, institution metadata, error handling.
- */
+import { postEdgeFunction } from '@/services/api/edgeClient';
+import type {
+  PlaidLinkTokenResponse,
+  PlaidPublicTokenExchangeResponse,
+} from '@/shared/services/bank/types';
 
 export type PlaidLinkEnvironment = 'sandbox' | 'development' | 'production';
 
-/** Stub: returns when Link is implemented. */
-export async function requestPlaidLinkToken(_userId: string): Promise<string> {
-  // TODO: integrate Plaid — POST /link/token/create on your server with client_user_id.
-  throw new Error('Plaid link token not available (stub)');
+type LinkTokenRequest = { userId: string; environment?: PlaidLinkEnvironment };
+type PublicTokenExchangeRequest = { userId: string; publicToken: string };
+
+/**
+ * Requests a Plaid link_token from backend.
+ * Backend owns Plaid keys and product configuration.
+ */
+export async function requestPlaidLinkToken(
+  userId: string,
+  environment: PlaidLinkEnvironment = 'development'
+): Promise<string> {
+  const res = await postEdgeFunction<LinkTokenRequest, PlaidLinkTokenResponse>('plaid/link/token/create', {
+    userId,
+    environment,
+  });
+  if (!res?.linkToken) {
+    throw new Error('Plaid link token response missing token');
+  }
+  return res.linkToken;
 }
 
-/** Stub: exchange public_token for access_token on server only — never in the client in production. */
-export async function exchangePlaidPublicToken(_publicToken: string): Promise<void> {
-  // TODO: integrate Plaid — server exchanges public_token; app stores item id reference only if needed.
-  throw new Error('Plaid token exchange not available (stub)');
+/**
+ * Exchange public_token on backend only.
+ * Client sends short-lived public_token; backend stores access token.
+ */
+export async function exchangePlaidPublicToken(
+  userId: string,
+  publicToken: string
+): Promise<PlaidPublicTokenExchangeResponse> {
+  if (!publicToken) throw new Error('publicToken is required');
+  return postEdgeFunction<PublicTokenExchangeRequest, PlaidPublicTokenExchangeResponse>(
+    'plaid/item/public_token/exchange',
+    { userId, publicToken }
+  );
 }

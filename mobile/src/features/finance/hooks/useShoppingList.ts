@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { ShoppingListItem, ShoppingListCategory, ShoppingNeedKind, ShoppingPriority } from '@/features/finance/types/shoppingList';
 import { newShoppingListItem } from '@/features/finance/types/shoppingList';
+import type { ShoppingStaplePreset } from '@/features/finance/data/shoppingStaples';
 import { loadShoppingList, saveShoppingList, patchShoppingItem } from '@/features/finance/services/shoppingListStorage';
 
 export function useShoppingList() {
@@ -39,9 +40,12 @@ export function useShoppingList() {
     async (input: {
       name: string;
       estimatedPrice: number;
+      quantity?: number;
       category: ShoppingListCategory;
       needKind: ShoppingNeedKind;
       priority: ShoppingPriority;
+      favorite?: boolean;
+      storeLabel?: string;
       note?: string;
     }) => {
       const list = await loadShoppingList();
@@ -80,6 +84,55 @@ export function useShoppingList() {
     [persist]
   );
 
+  const toggleFavorite = useCallback(
+    async (id: string) => {
+      const list = await loadShoppingList();
+      const item = list.find((i) => i.id === id);
+      if (!item) return;
+      const next = list.map((i) =>
+        i.id === id ? patchShoppingItem(i, { favorite: !(i.favorite ?? false) }) : i
+      );
+      await persist(next);
+    },
+    [persist]
+  );
+
+  /** Duplicate every open item with fresh ids (reuse for a new trip). */
+  const duplicateOpenItems = useCallback(async () => {
+    const list = await loadShoppingList();
+    const open = list.filter((i) => !i.purchased);
+    if (open.length === 0) return 0;
+    const dupes = open.map((i) =>
+      newShoppingListItem({
+        name: i.name,
+        estimatedPrice: i.estimatedPrice,
+        quantity: i.quantity ?? 1,
+        category: i.category,
+        needKind: i.needKind,
+        priority: i.priority,
+        favorite: i.favorite,
+        storeLabel: i.storeLabel,
+        note: i.note,
+      })
+    );
+    await persist([...dupes, ...list]);
+    return dupes.length;
+  }, [persist]);
+
+  const addStaplePreset = useCallback(
+    async (preset: ShoppingStaplePreset) => {
+      return addItem({
+        name: preset.name,
+        estimatedPrice: preset.defaultUnitPrice,
+        category: preset.category,
+        needKind: preset.needKind,
+        priority: preset.priority,
+        quantity: 1,
+      });
+    },
+    [addItem]
+  );
+
   return {
     items,
     loading,
@@ -88,5 +141,8 @@ export function useShoppingList() {
     updateItem,
     deleteItem,
     togglePurchased,
+    toggleFavorite,
+    duplicateOpenItems,
+    addStaplePreset,
   };
 }

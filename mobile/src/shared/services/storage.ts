@@ -28,6 +28,8 @@ export const STORAGE_KEYS = {
   financeState: `${KEY_PREFIX}financeStateV1`,
   /** Finance Mode: planned shopping list (needs vs wants, estimates). */
   shoppingList: `${KEY_PREFIX}shoppingListV1`,
+  /** Finance Mode: optional trip target/actual totals for planned vs real spend. */
+  shoppingTrip: `${KEY_PREFIX}shoppingTripV1`,
   /** Cross-mode discipline: check-ins, gym session outcomes, cached daily scores. */
   disciplineState: `${KEY_PREFIX}disciplineStateV1`,
   /** 'light' | 'dark' — light is default */
@@ -63,6 +65,10 @@ export const STORAGE_KEYS = {
   plusSevenDayPromptedV1: `${KEY_PREFIX}plusSevenDayPromptedV1`,
   /** YYYY-MM-DD — max one streak-fold paywall per calendar day */
   plusStreakFoldPromptDayV1: `${KEY_PREFIX}plusStreakFoldPromptDayV1`,
+  /** Finance mode bank integration state */
+  bankIntegrationStateV1: `${KEY_PREFIX}bankIntegrationStateV1`,
+  /** Cached backend entitlement response for offline fallback */
+  plusEntitlementCacheV1: `${KEY_PREFIX}plusEntitlementCacheV1`,
 } as const;
 
 export type AppearancePreference = 'light' | 'dark';

@@ -4,7 +4,7 @@
 
 import type { ModeId } from '@/shared/data/modes';
 import type { SessionLogEntry } from '@/features/gym/services/gymOsStorage';
-import { buildGymRealityInputFromLogs } from '@/features/gym/services/gymRealityCheck';
+import { buildGymRealityInputFromLogs, getGymRealityLine } from '@/features/gym/services/gymRealityCheck';
 import type { FinanceState } from '@/features/finance/types/finance';
 import {
   daysSinceLastFinanceTouch,
@@ -81,36 +81,21 @@ function messageForGym(state: RealityCheckUserState): { message: string; categor
   }
 
   const input = buildGymRealityInputFromLogs(logs, state.todayStr, state.streakDays);
+  const message = getGymRealityLine(input);
+  const category: RealityCheckCategory =
+    input.skippedWorkoutToday
+      ? 'warning'
+      : input.daysSinceLastComplete >= 3
+        ? 'missed_lazy'
+        : input.volumeTrend === 'up'
+          ? 'progress'
+          : input.volumeTrend === 'down'
+            ? 'regression'
+            : input.streakDays >= 3 && input.daysSinceLastComplete <= 1 && input.lastOutcome === 'completed'
+              ? 'consistency'
+              : 'neutral';
 
-  if (input.skippedWorkoutToday) {
-    return {
-      message: 'You quit mid-session today. The log remembers.',
-      category: 'warning',
-    };
-  }
-  if (input.daysSinceLastComplete >= 3) {
-    return { message: 'You skipped again. This is becoming your standard.', category: 'missed_lazy' };
-  }
-  if (input.volumeTrend === 'up') {
-    return { message: "Better than last time. That's the baseline now.", category: 'progress' };
-  }
-  if (input.volumeTrend === 'down') {
-    return { message: "You got worse. That didn't happen by accident.", category: 'regression' };
-  }
-  if (input.streakDays >= 3 && input.daysSinceLastComplete <= 1 && input.lastOutcome === 'completed') {
-    return { message: "You're consistent. Don't get comfortable.", category: 'consistency' };
-  }
-
-  return {
-    message: seedPick(
-      [
-        'Show up, finish clean, log the work.',
-        'No rep logged, no argument won. Get after it.',
-      ],
-      seed
-    ),
-    category: 'neutral',
-  };
+  return { message: message || seedPick(FALLBACK_OPEN, seed), category };
 }
 
 function messageForMoney(state: RealityCheckUserState): { message: string; category: RealityCheckCategory } {

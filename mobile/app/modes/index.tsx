@@ -8,6 +8,7 @@ import { MODES } from '@/shared/data/modes';
 import type { ModeId } from '@/shared/data/modes';
 import { useAppearance } from '@/shared/contexts/AppearanceContext';
 import { checkSubscription } from '@/features/plus/services/plusService';
+import { trackEvent } from '@/shared/services/analytics';
 
 const { spacing, borderRadius, typography, cardShadow } = theme;
 
@@ -26,9 +27,11 @@ export default function ModeSelectScreen() {
   const { palette } = useAppearance();
 
   const handleSelect = async (id: ModeId) => {
+    await trackEvent('mode_select_tap', { modeId: id });
     if (PLUS_ONLY_MODES.includes(id)) {
       const sub = await checkSubscription();
       if (!sub.isPlus) {
+        await trackEvent('mode_select_plus_gate', { modeId: id });
         router.push('/plus?trigger=modes');
         return;
       }

@@ -7,6 +7,11 @@ export type WorkoutAdjustment = {
   setsOffset: number;
 };
 
+export type GymAdaptiveSuggestion = {
+  label: string;
+  suggestedWeightDeltaKg: number | null;
+};
+
 const REPS_OFF_MIN = -3;
 const REPS_OFF_MAX = 3;
 const SETS_OFF_MIN = -1;
@@ -54,5 +59,25 @@ export function applyAdjustmentToWorkout(workout: GymWorkout, adj: WorkoutAdjust
   return {
     ...workout,
     exercises: workout.exercises.map((ex) => adjustExercise(ex, adj)),
+  };
+}
+
+export function getAdaptiveSuggestion(adj: WorkoutAdjustment | undefined): GymAdaptiveSuggestion {
+  const normalized = adj ?? { repsOffset: 0, setsOffset: 0 };
+  if (normalized.repsOffset > 0 || normalized.setsOffset > 0) {
+    return {
+      label: `Next time: +${normalized.setsOffset > 0 ? `${normalized.setsOffset} set` : `${normalized.repsOffset} reps`} pressure`,
+      suggestedWeightDeltaKg: normalized.repsOffset >= 2 ? 2.5 : normalized.repsOffset >= 1 ? 1.25 : null,
+    };
+  }
+  if (normalized.repsOffset < 0 || normalized.setsOffset < 0) {
+    return {
+      label: `Next time: dial it back and finish clean`,
+      suggestedWeightDeltaKg: -1.25,
+    };
+  }
+  return {
+    label: 'Next time: match this cleanly before chasing more',
+    suggestedWeightDeltaKg: null,
   };
 }

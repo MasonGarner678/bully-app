@@ -11,7 +11,9 @@
  * TODO: PLUS FEATURE — AI personal trainer (session coaching, form cues, auto-regulation).
  * TODO: PLUS FEATURE — Advanced analytics dashboard (trends, RPE, full history UI).
  * TODO: PLUS FEATURE — Wearable / recovery integration (HRV, sleep-adjusted prescriptions).
+ * TODO: PLUS FEATURE — Premium program packs and coach voice packs.
  * TODO: PLUS FEATURE — Cloud sync & multi-device session continuity.
+ * TODO: GROUP FEATURE — challenge participation hook.
  */
 
 export {};

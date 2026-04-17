@@ -1,5 +1,8 @@
 export type StudyContentMode = 'flashcards' | 'quiz' | 'guide' | 'custom';
 
+/** Lightweight mastery for custom sets (session-backed, not an LMS). */
+export type StudyMasteryLevel = 'not_started' | 'in_progress' | 'reviewed' | 'strong';
+
 export type StudySubject =
   | 'biology'
   | 'chemistry'
@@ -51,6 +54,10 @@ export interface CustomStudySet {
   guide?: StudyGuideSection[];
   createdAt: string;
   updatedAt: string;
+  masteryLevel?: StudyMasteryLevel;
+  lastStudiedAt?: string;
+  /** Focus blocks completed for this set (local). */
+  sessionCount?: number;
 }
 
 export const STUDY_SUBJECT_LABELS: Record<StudySubject, string> = {

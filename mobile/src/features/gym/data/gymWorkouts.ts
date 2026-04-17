@@ -12,6 +12,10 @@ export interface GymWorkout {
   category: GymWorkoutCategory;
   focus: string;
   exercises: GymExercise[];
+  subtitle?: string;
+  estimatedMinutes?: number;
+  mainMuscles?: string[];
+  kind?: 'standard' | 'custom' | 'recovery' | 'rest' | 'benchmark';
 }
 
 export interface WorkoutDayPlan {
@@ -69,10 +73,45 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Chest + Triceps Recovery',
     category: 'chest',
     focus: 'Light pump. Blood flow without heavy loading.',
+    kind: 'recovery',
+    subtitle: 'Flush the push muscles without digging a fatigue hole.',
+    estimatedMinutes: 28,
+    mainMuscles: ['Chest', 'Triceps'],
     exercises: [
       { name: 'Band chest press', sets: 2, reps: 15 },
       { name: 'Band fly', sets: 2, reps: 15 },
       { name: 'Light rope push-down', sets: 2, reps: 15 },
+    ],
+  },
+  {
+    id: 'upper_chest_builder',
+    name: 'Upper Chest Builder',
+    category: 'chest',
+    focus: 'Bias the clavicular pecs and front delts with incline volume.',
+    subtitle: 'Incline-heavy push day for a cleaner upper shelf.',
+    estimatedMinutes: 44,
+    mainMuscles: ['Upper chest', 'Front delts'],
+    exercises: [
+      { name: 'Incline barbell bench press', sets: 4, reps: 6 },
+      { name: 'Incline dumbbell press', sets: 3, reps: 8 },
+      { name: 'Low-to-high cable fly', sets: 3, reps: 12 },
+      { name: 'Feet-elevated push-up', sets: 3, reps: 12 },
+    ],
+  },
+  {
+    id: 'push_strength_benchmark',
+    name: 'Push Strength Benchmark',
+    category: 'chest',
+    focus: 'Track heavy pressing output and compare against last time.',
+    subtitle: 'Benchmark day. Beat your last top sets or stop pretending.',
+    estimatedMinutes: 50,
+    mainMuscles: ['Chest', 'Triceps'],
+    kind: 'benchmark',
+    exercises: [
+      { name: 'Barbell bench press', sets: 5, reps: 5 },
+      { name: 'Weighted dip', sets: 4, reps: 6 },
+      { name: 'Incline dumbbell press', sets: 3, reps: 8 },
+      { name: 'Cable fly', sets: 3, reps: 12 },
     ],
   },
   {
@@ -129,11 +168,45 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Back Recovery Mobility',
     category: 'back',
     focus: 'Light movement and mobility. No heavy loading.',
+    kind: 'recovery',
+    subtitle: 'Undo desk posture and get the back awake again.',
+    estimatedMinutes: 24,
+    mainMuscles: ['Upper back', 'Spine'],
     exercises: [
       { name: 'Band pull-apart', sets: 2, reps: 15 },
       { name: 'Face pull (light)', sets: 2, reps: 15 },
       { name: 'Cat-cow stretch', sets: 1, reps: '1 min' },
       { name: 'Dead hang', sets: 2, reps: '30s' },
+    ],
+  },
+  {
+    id: 'rear_delt_posture_focus',
+    name: 'Rear Delt + Posture Focus',
+    category: 'back',
+    focus: 'Rear delts, mid traps, and scap control for posture and shoulder health.',
+    subtitle: 'Clean up the posture before you chase more load.',
+    estimatedMinutes: 34,
+    mainMuscles: ['Rear delts', 'Mid back'],
+    exercises: [
+      { name: 'Face pull', sets: 4, reps: 15 },
+      { name: 'Reverse pec deck', sets: 3, reps: 15 },
+      { name: 'Chest-supported rear delt row', sets: 3, reps: 12 },
+      { name: 'Band pull-apart', sets: 3, reps: 20 },
+    ],
+  },
+  {
+    id: 'deadlift_support_pull_day',
+    name: 'Deadlift Support Pull Day',
+    category: 'back',
+    focus: 'Posterior chain and lat strength that carries over to heavy pulls.',
+    subtitle: 'Build the back that keeps your deadlift from folding.',
+    estimatedMinutes: 48,
+    mainMuscles: ['Lats', 'Posterior chain'],
+    exercises: [
+      { name: 'Rack pull', sets: 4, reps: 5 },
+      { name: 'Romanian deadlift', sets: 3, reps: 8 },
+      { name: 'Chest-supported row', sets: 3, reps: 10 },
+      { name: 'Straight-arm pulldown', sets: 3, reps: 12 },
     ],
   },
   {
@@ -179,11 +252,45 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Leg Recovery Flow',
     category: 'legs',
     focus: 'Light movement. Mobility and blood flow.',
+    kind: 'recovery',
+    subtitle: 'Recover the legs without losing the habit.',
+    estimatedMinutes: 25,
+    mainMuscles: ['Quads', 'Hips'],
     exercises: [
       { name: 'Bodyweight squat', sets: 2, reps: 15 },
       { name: 'Calf stretch', sets: 2, reps: '30s' },
       { name: 'Hip flexor stretch', sets: 2, reps: '30s' },
       { name: 'Easy bike', sets: 1, reps: '10 min' },
+    ],
+  },
+  {
+    id: 'glute_ham_builder',
+    name: 'Glute + Hamstring Builder',
+    category: 'legs',
+    focus: 'Posterior-chain dominant lower body for stronger hinges and sprint pop.',
+    subtitle: 'Glutes and hammies. Stop pretending leg day is just quads.',
+    estimatedMinutes: 46,
+    mainMuscles: ['Glutes', 'Hamstrings'],
+    exercises: [
+      { name: 'Romanian deadlift', sets: 4, reps: 8 },
+      { name: 'Barbell hip thrust', sets: 4, reps: 10 },
+      { name: 'Lying leg curl', sets: 3, reps: 12 },
+      { name: 'Walking lunge', sets: 3, reps: 10 },
+    ],
+  },
+  {
+    id: 'athletic_lower_body',
+    name: 'Athletic Lower Body',
+    category: 'legs',
+    focus: 'Explosive unilateral work, jumps, and athletic stability.',
+    subtitle: 'Move like an athlete instead of just surviving the set.',
+    estimatedMinutes: 42,
+    mainMuscles: ['Legs', 'Core'],
+    exercises: [
+      { name: 'Front squat', sets: 4, reps: 5 },
+      { name: 'Box jump', sets: 4, reps: 5 },
+      { name: 'Bulgarian split squat', sets: 3, reps: 8 },
+      { name: 'Single-leg RDL', sets: 3, reps: 8 },
     ],
   },
   {
@@ -227,11 +334,45 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Shoulder Recovery Pump',
     category: 'shoulders',
     focus: 'Light pump. Recovery and mobility.',
+    kind: 'recovery',
+    subtitle: 'Blood flow and control for shoulders that feel cooked.',
+    estimatedMinutes: 24,
+    mainMuscles: ['Delts', 'Upper back'],
     exercises: [
       { name: 'Band lateral raise', sets: 2, reps: 15 },
       { name: 'Band face pull', sets: 2, reps: 15 },
       { name: 'Wall slide', sets: 2, reps: 10 },
       { name: 'Shoulder circles', sets: 1, reps: '1 min' },
+    ],
+  },
+  {
+    id: 'rear_delt_stability',
+    name: 'Rear Delt Stability',
+    category: 'shoulders',
+    focus: 'Rear delts, cuff support, and shoulder stability under fatigue.',
+    subtitle: 'Make the shoulders stable enough to earn more pressing.',
+    estimatedMinutes: 32,
+    mainMuscles: ['Rear delts', 'Rotator cuff'],
+    exercises: [
+      { name: 'Face pull', sets: 4, reps: 15 },
+      { name: 'Reverse fly', sets: 3, reps: 15 },
+      { name: 'Band external rotation', sets: 3, reps: 15 },
+      { name: 'Scaption raise', sets: 3, reps: 12 },
+    ],
+  },
+  {
+    id: 'pressing_support_day',
+    name: 'Pressing Support Day',
+    category: 'shoulders',
+    focus: 'Supplement chest day with shoulder/triceps pressing volume.',
+    subtitle: 'Support the heavy presses without frying the joints.',
+    estimatedMinutes: 40,
+    mainMuscles: ['Shoulders', 'Triceps'],
+    exercises: [
+      { name: 'Seated dumbbell press', sets: 4, reps: 8 },
+      { name: 'Arnold press', sets: 3, reps: 10 },
+      { name: 'Lateral raise', sets: 3, reps: 15 },
+      { name: 'Rope push-down', sets: 3, reps: 12 },
     ],
   },
   {
@@ -273,10 +414,42 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Recovery Cardio',
     category: 'cardio',
     focus: 'Easy effort. Active recovery.',
+    kind: 'recovery',
+    subtitle: 'Keep the engine warm without acting heroic.',
+    estimatedMinutes: 22,
+    mainMuscles: ['Conditioning'],
     exercises: [
       { name: 'Walk or light jog', sets: 1, reps: '15–20 min' },
       { name: 'Easy bike', sets: 1, reps: '15 min' },
       { name: 'RPE 3–4 only', sets: 1, reps: 'continuous' },
+    ],
+  },
+  {
+    id: 'incline_walk_conditioning',
+    name: 'Incline Walk Conditioning',
+    category: 'cardio',
+    focus: 'Low-impact conditioning with enough incline to force honest effort.',
+    subtitle: 'Simple. Unsexy. Effective. That’s why most people avoid it.',
+    estimatedMinutes: 30,
+    mainMuscles: ['Conditioning', 'Calves'],
+    exercises: [
+      { name: 'Incline treadmill walk', sets: 1, reps: '20 min' },
+      { name: 'Farmer carry', sets: 4, reps: '30m' },
+      { name: 'Bike easy spin', sets: 1, reps: '8 min' },
+    ],
+  },
+  {
+    id: 'athletic_engine_builder',
+    name: 'Athletic Engine Builder',
+    category: 'cardio',
+    focus: 'Mixed intervals that build repeat sprint capacity and conditioning.',
+    subtitle: 'Build an engine that doesn’t disappear when effort gets real.',
+    estimatedMinutes: 36,
+    mainMuscles: ['Conditioning', 'Full body'],
+    exercises: [
+      { name: 'Row sprint', sets: 6, reps: '200 m' },
+      { name: 'Assault bike', sets: 6, reps: '15 cal' },
+      { name: 'Jump rope', sets: 4, reps: '60s' },
     ],
   },
   {
@@ -297,6 +470,10 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Active Recovery',
     category: 'recovery',
     focus: 'Move, don’t grind. Keep blood flowing.',
+    kind: 'recovery',
+    subtitle: 'Recovery still counts if you actually do it.',
+    estimatedMinutes: 20,
+    mainMuscles: ['Recovery'],
     exercises: [
       { name: '10–15 min easy walk', sets: 1, reps: 'continuous' },
       { name: 'Light mobility circuit', sets: 2, reps: 'full body' },
@@ -308,6 +485,10 @@ export const GYM_WORKOUTS: GymWorkout[] = [
     name: 'Rest',
     category: 'rest',
     focus: 'Full recovery. No forced training.',
+    kind: 'rest',
+    subtitle: 'Recover on purpose so tomorrow doesn’t feel fake.',
+    estimatedMinutes: 10,
+    mainMuscles: ['Recovery'],
     exercises: [
       { name: 'No formal workout', sets: 0, reps: 0 },
     ],
@@ -378,11 +559,30 @@ export function getWorkoutsByCategory(category: GymWorkoutCategory): GymWorkout[
 /** Default empty custom workout for the builder */
 export function createEmptyCustomWorkout(): GymWorkout {
   return {
-    id: 'custom',
-    name: 'Custom',
+    id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    name: 'Custom mission',
     category: 'custom',
     focus: 'Your workout, your rules.',
+    subtitle: 'Build a mission that fits today.',
+    estimatedMinutes: 35,
+    mainMuscles: ['Custom'],
+    kind: 'custom',
     exercises: [],
   };
+}
+
+export function estimateWorkoutMinutes(workout: GymWorkout | null): number {
+  if (!workout) return 0;
+  if (typeof workout.estimatedMinutes === 'number') return workout.estimatedMinutes;
+  return Math.max(18, workout.exercises.length * 7 + 10);
+}
+
+export function getWorkoutKind(workout: GymWorkout | null): NonNullable<GymWorkout['kind']> {
+  if (!workout) return 'standard';
+  if (workout.kind) return workout.kind;
+  if (workout.category === 'custom') return 'custom';
+  if (workout.category === 'rest') return 'rest';
+  if (workout.category === 'recovery') return 'recovery';
+  return 'standard';
 }
 

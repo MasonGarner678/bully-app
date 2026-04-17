@@ -24,9 +24,12 @@ import {
   expensesInRange,
   weekRangeLocal,
   currentMonthPrefix,
+  uncategorizedExpenseCount,
+  subscriptionsDueWithinDays,
 } from '@/features/finance/services/financeMetrics';
 import type {
   ExpenseEntry,
+  ExpenseSourceType,
   FinanceState,
   IncomeEntry,
   ExpenseTag,
@@ -83,10 +86,13 @@ export function useFinance() {
       description?: string;
       date: string;
       tag?: ExpenseTag | null;
+      merchant?: string;
+      sourceType?: ExpenseSourceType;
     }) => {
       const s = await getFinanceState();
       const entry: ExpenseEntry = {
         ...input,
+        sourceType: input.sourceType ?? 'manual',
         id: newId(),
         createdAt: new Date().toISOString(),
       };
@@ -102,7 +108,10 @@ export function useFinance() {
   );
 
   const updateExpense = useCallback(
-    async (id: string, patch: Partial<Pick<ExpenseEntry, 'amount' | 'categoryId' | 'description' | 'date' | 'tag'>>) => {
+    async (
+      id: string,
+      patch: Partial<Pick<ExpenseEntry, 'amount' | 'categoryId' | 'description' | 'date' | 'tag' | 'merchant' | 'sourceType'>>
+    ) => {
       const s = await getFinanceState();
       const expenses = s.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e));
       await persist({ ...s, expenses });
@@ -228,6 +237,8 @@ export function useFinance() {
         txCountWeek: expensesInRange(state.expenses, weekRangeLocal().start, weekRangeLocal().end).length,
         txCountMonth: state.expenses.filter((e) => e.date.startsWith(currentMonthPrefix())).length,
         topMonth: topCategoryInMonth(state),
+        uncategorizedCount: uncategorizedExpenseCount(state.expenses),
+        subscriptionsDueSoon: subscriptionsDueWithinDays(state.subscriptions, getTodayDateStr(), 7).length,
       }
     : null;
 

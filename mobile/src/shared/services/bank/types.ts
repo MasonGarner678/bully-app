@@ -1,5 +1,5 @@
 /**
- * Normalized bank / Plaid transaction shape for Finance Mode (pre-integration).
+ * Normalized bank / Plaid transaction and integration shapes for Finance Mode.
  */
 
 export interface BankTransaction {
@@ -11,4 +11,40 @@ export interface BankTransaction {
   /** ISO date YYYY-MM-DD */
   date: string;
   merchant: string | null;
+}
+
+export type BankConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+export type BankSyncStatus = 'idle' | 'syncing' | 'ok' | 'error';
+
+export interface BankConnectionState {
+  status: BankConnectionStatus;
+  isLinked: boolean;
+  institutionName: string | null;
+  lastLinkedAt: string | null;
+  lastError: string | null;
+}
+
+export interface BankSyncState {
+  status: BankSyncStatus;
+  cursor: string | null;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+}
+
+export interface BankIntegrationState {
+  connection: BankConnectionState;
+  sync: BankSyncState;
+  transactions: BankTransaction[];
+  /** user-level category overrides keyed by transaction id */
+  categoryOverrides: Record<string, string>;
+}
+
+export interface PlaidLinkTokenResponse {
+  linkToken: string;
+  expiration?: string | null;
+}
+
+export interface PlaidPublicTokenExchangeResponse {
+  itemId?: string | null;
+  institutionName?: string | null;
 }

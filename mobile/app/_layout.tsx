@@ -49,6 +49,7 @@ function RootNavigation() {
           <Stack.Screen name="daily-check-in" options={{ presentation: 'modal', animation: 'fade' }} />
           <Stack.Screen name="gym-exercise-search" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           <Stack.Screen name="plus" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="group" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         </Stack>
         <PlusPromptHost />
         <StatusBar style={isDark ? 'light' : 'dark'} />

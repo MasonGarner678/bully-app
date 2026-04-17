@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -31,6 +31,9 @@ import {
 } from '@/features/finance/types/shoppingList';
 import { buildShoppingCoach, budgetContextLines, shoppingListTotals } from '@/features/finance/services/shoppingListCoaching';
 import { sortShoppingListItems, type ShoppingListSortMode } from '@/features/finance/services/shoppingListSort';
+import { shoppingLineEstimate, shoppingLinePurchasedAmount } from '@/features/finance/services/shoppingLineMath';
+import { loadShoppingTrip, saveShoppingTrip, type ShoppingTripState } from '@/features/finance/services/shoppingTripStorage';
+import { SHOPPING_STAPLES } from '@/features/finance/data/shoppingStaples';
 
 const { spacing, borderRadius, typography } = theme;
 const MONEY = getModeById('money');
@@ -43,30 +46,62 @@ function money(n: number): string {
 type CatFilter = ShoppingListCategory | 'all';
 type NeedFilter = 'all' | ShoppingNeedKind;
 type PurchasedFilter = 'all' | 'open' | 'done';
+type FavFilter = 'all' | 'favorites';
 
 export default function ShoppingListScreen() {
   const router = useRouter();
   const { palette, isDark } = useAppearance();
   const lift = getCardShadow(isDark);
   const { state: financeState, derived, loading: financeLoading } = useFinance();
-  const { items, loading: listLoading, addItem, updateItem, deleteItem, togglePurchased } = useShoppingList();
+  const {
+    items,
+    loading: listLoading,
+    addItem,
+    updateItem,
+    deleteItem,
+    togglePurchased,
+    toggleFavorite,
+    duplicateOpenItems,
+    addStaplePreset,
+  } = useShoppingList();
 
   const [catFilter, setCatFilter] = useState<CatFilter>('all');
   const [needFilter, setNeedFilter] = useState<NeedFilter>('all');
   const [purchasedFilter, setPurchasedFilter] = useState<PurchasedFilter>('all');
+  const [favFilter, setFavFilter] = useState<FavFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<ShoppingListSortMode>('priority');
+
+  const [trip, setTrip] = useState<ShoppingTripState>({});
+  const [tripTargetStr, setTripTargetStr] = useState('');
+  const [tripActualStr, setTripActualStr] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formName, setFormName] = useState('');
   const [formPrice, setFormPrice] = useState('');
+  const [formQty, setFormQty] = useState('1');
   const [formCategory, setFormCategory] = useState<ShoppingListCategory>('groceries');
   const [formNeed, setFormNeed] = useState<ShoppingNeedKind>('need');
   const [formPriority, setFormPriority] = useState<ShoppingPriority>('medium');
   const [formNote, setFormNote] = useState('');
+  const [formStore, setFormStore] = useState('');
+  const [formActual, setFormActual] = useState('');
   const [formPurchased, setFormPurchased] = useState(false);
 
+  useEffect(() => {
+    loadShoppingTrip().then((t) => {
+      setTrip(t);
+      if (t.targetTotal != null) setTripTargetStr(String(t.targetTotal));
+      if (t.actualTotal != null) setTripActualStr(String(t.actualTotal));
+    });
+  }, []);
+
   const totals = useMemo(() => shoppingListTotals(items), [items]);
+  const purchasedActualSum = useMemo(
+    () => items.filter((i) => i.purchased).reduce((s, i) => s + shoppingLinePurchasedAmount(i), 0),
+    [items]
+  );
   const monthlyBudget = financeState?.budget.monthlyTotal ?? 0;
   const spentMonth = derived?.spentMonth ?? 0;
   const coach = useMemo(
@@ -80,21 +115,32 @@ export default function ShoppingListScreen() {
 
   const filtered = useMemo(() => {
     let list = items;
+    const q = searchQuery.trim().toLowerCase();
+    if (q.length > 0) {
+      list = list.filter((i) => {
+        const blob = `${i.name} ${i.note ?? ''} ${i.storeLabel ?? ''}`.toLowerCase();
+        return q.split(/\s+/).every((w) => blob.includes(w));
+      });
+    }
+    if (favFilter === 'favorites') list = list.filter((i) => i.favorite);
     if (catFilter !== 'all') list = list.filter((i) => i.category === catFilter);
     if (needFilter !== 'all') list = list.filter((i) => i.needKind === needFilter);
     if (purchasedFilter === 'open') list = list.filter((i) => !i.purchased);
     if (purchasedFilter === 'done') list = list.filter((i) => i.purchased);
     return sortShoppingListItems(list, sortMode);
-  }, [items, catFilter, needFilter, purchasedFilter, sortMode]);
+  }, [items, catFilter, needFilter, purchasedFilter, sortMode, searchQuery, favFilter]);
 
   const openNew = useCallback(() => {
     setEditingId(null);
     setFormName('');
     setFormPrice('');
+    setFormQty('1');
     setFormCategory('groceries');
     setFormNeed('need');
     setFormPriority('medium');
     setFormNote('');
+    setFormStore('');
+    setFormActual('');
     setFormPurchased(false);
     setModalOpen(true);
   }, []);
@@ -103,10 +149,13 @@ export default function ShoppingListScreen() {
     setEditingId(item.id);
     setFormName(item.name);
     setFormPrice(String(item.estimatedPrice));
+    setFormQty(String(item.quantity ?? 1));
     setFormCategory(item.category);
     setFormNeed(item.needKind);
     setFormPriority(item.priority);
     setFormNote(item.note ?? '');
+    setFormStore(item.storeLabel ?? '');
+    setFormActual(item.actualPrice != null ? String(item.actualPrice) : '');
     setFormPurchased(item.purchased);
     setModalOpen(true);
   }, []);
@@ -114,40 +163,63 @@ export default function ShoppingListScreen() {
   const onSaveForm = useCallback(async () => {
     const name = formName.trim();
     const price = parseFloat(formPrice.replace(/,/g, ''));
+    const qty = Math.max(1, Math.floor(Number(formQty.replace(/,/g, '')) || 1));
+    const actualRaw = formActual.trim();
+    const actualParsed = actualRaw === '' ? undefined : parseFloat(actualRaw.replace(/,/g, ''));
     if (!name || Number.isNaN(price) || price < 0) return;
+    if (actualParsed !== undefined && (Number.isNaN(actualParsed) || actualParsed < 0)) return;
+    const store = formStore.trim() || undefined;
     if (editingId) {
       await updateItem(editingId, {
         name,
         estimatedPrice: price,
+        quantity: qty,
         category: formCategory,
         needKind: formNeed,
         priority: formPriority,
         note: formNote.trim() || undefined,
+        storeLabel: store,
         purchased: formPurchased,
+        actualPrice: formPurchased === true ? actualParsed : undefined,
       });
     } else {
       await addItem({
         name,
         estimatedPrice: price,
+        quantity: qty,
         category: formCategory,
         needKind: formNeed,
         priority: formPriority,
         note: formNote.trim() || undefined,
+        storeLabel: store,
       });
     }
     setModalOpen(false);
   }, [
     formName,
     formPrice,
+    formQty,
     formCategory,
     formNeed,
     formPriority,
     formNote,
+    formStore,
+    formActual,
     formPurchased,
     editingId,
     addItem,
     updateItem,
   ]);
+
+  const persistTrip = useCallback(async () => {
+    const next: ShoppingTripState = {};
+    const t = parseFloat(tripTargetStr.replace(/,/g, ''));
+    const a = parseFloat(tripActualStr.replace(/,/g, ''));
+    if (!Number.isNaN(t) && t >= 0) next.targetTotal = t;
+    if (!Number.isNaN(a) && a >= 0) next.actualTotal = a;
+    await saveShoppingTrip(next);
+    setTrip(next);
+  }, [tripTargetStr, tripActualStr]);
 
   const onDeleteEditing = useCallback(() => {
     if (!editingId) return;
@@ -193,6 +265,24 @@ export default function ShoppingListScreen() {
         <Pressable onPress={openNew} hitSlop={12} style={styles.headerBtn}>
           <MaterialIcons name="add" size={26} color={ACCENT} />
         </Pressable>
+      </View>
+
+      <View style={[styles.searchWrap, { borderColor: palette.border, backgroundColor: palette.card }]}>
+        <MaterialIcons name="search" size={20} color={palette.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search items, store, notes…"
+          placeholderTextColor={palette.textMuted}
+          style={[styles.searchInput, { color: palette.text }]}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {searchQuery.length > 0 ? (
+          <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+            <MaterialIcons name="close" size={20} color={palette.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
 
       <KeyboardAvoidingView
@@ -266,6 +356,103 @@ export default function ShoppingListScreen() {
                 ) : null}
               </View>
 
+              <View style={[styles.tripCard, { borderColor: palette.border, backgroundColor: palette.surface }, lift]}>
+                <Text style={[styles.tripKicker, { color: ACCENT }]}>TRIP PLAN VS REALITY</Text>
+                <Text style={[styles.tripLine, { color: palette.textSecondary }]}>
+                  Open estimate {money(totals.unpurchasedTotal)} · Purchased actual {money(purchasedActualSum)}
+                </Text>
+                <View style={styles.tripInputs}>
+                  <View style={styles.tripField}>
+                    <Text style={[styles.fieldMini, { color: palette.textMuted }]}>Target ($)</Text>
+                    <TextInput
+                      value={tripTargetStr}
+                      onChangeText={setTripTargetStr}
+                      keyboardType="decimal-pad"
+                      placeholder="e.g. 65"
+                      placeholderTextColor={palette.textMuted}
+                      style={[styles.tripInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+                    />
+                  </View>
+                  <View style={styles.tripField}>
+                    <Text style={[styles.fieldMini, { color: palette.textMuted }]}>Actual ($)</Text>
+                    <TextInput
+                      value={tripActualStr}
+                      onChangeText={setTripActualStr}
+                      keyboardType="decimal-pad"
+                      placeholder="Receipt total"
+                      placeholderTextColor={palette.textMuted}
+                      style={[styles.tripInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+                    />
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() => void persistTrip()}
+                  style={[styles.tripSave, { backgroundColor: ACCENT }]}
+                >
+                  <Text style={styles.tripSaveLabel}>Save trip numbers</Text>
+                </Pressable>
+                {trip.targetTotal != null && totals.unpurchasedTotal > 0 ? (
+                  <Text style={[styles.tripHint, { color: totals.unpurchasedTotal <= trip.targetTotal ? ACCENT : '#f87171' }]}>
+                    {totals.unpurchasedTotal <= trip.targetTotal
+                      ? `~${money(trip.targetTotal - totals.unpurchasedTotal)} headroom vs target (open list)`
+                      : `~${money(totals.unpurchasedTotal - trip.targetTotal)} over target on open items`}
+                  </Text>
+                ) : null}
+                {trip.actualTotal != null ? (
+                  <Text style={[styles.tripHint, { color: palette.textSecondary }]}>
+                    Recorded receipt total {money(trip.actualTotal)}
+                    {purchasedActualSum > 0
+                      ? ` · line items logged ${money(purchasedActualSum)}`
+                      : ''}
+                  </Text>
+                ) : null}
+              </View>
+
+              <Text style={[styles.sectionLabel, { color: ACCENT }]}>QUICK ADD STAPLES</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipScroll}
+              >
+                {SHOPPING_STAPLES.map((s) => (
+                  <Pressable
+                    key={s.name}
+                    onPress={() => void addStaplePreset(s)}
+                    style={[styles.stapleChip, { borderColor: palette.border, backgroundColor: palette.card }]}
+                  >
+                    <MaterialIcons name="add" size={16} color={ACCENT} />
+                    <Text style={[styles.stapleChipText, { color: palette.text }]} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+                <FilterChip label="All items" active={favFilter === 'all'} onPress={() => setFavFilter('all')} palette={palette} />
+                <FilterChip
+                  label="Favorites"
+                  active={favFilter === 'favorites'}
+                  onPress={() => setFavFilter('favorites')}
+                  palette={palette}
+                />
+                <Pressable
+                  onPress={() => {
+                    void duplicateOpenItems().then((n) => {
+                      if (n > 0) {
+                        Alert.alert('Duplicated', `${n} open line(s) copied with new ids.`);
+                      } else {
+                        Alert.alert('Nothing to copy', 'No unpurchased items on the list.');
+                      }
+                    });
+                  }}
+                  style={[styles.dupeBtn, { borderColor: palette.border }]}
+                >
+                  <MaterialIcons name="content-copy" size={16} color={ACCENT} />
+                  <Text style={[styles.dupeBtnText, { color: palette.textSecondary }]}>Duplicate open</Text>
+                </Pressable>
+              </ScrollView>
+
               <Text style={[styles.sectionLabel, { color: ACCENT }]}>FILTERS & SORT</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
                 <FilterChip label="All cats" active={catFilter === 'all'} onPress={() => setCatFilter('all')} palette={palette} />
@@ -306,8 +493,9 @@ export default function ShoppingListScreen() {
                 {(
                   [
                     ['priority', 'Priority'],
+                    ['recent', 'Recent'],
                     ['name', 'Name'],
-                    ['price', 'Price'],
+                    ['price', 'Line $'],
                     ['category', 'Category'],
                   ] as const
                 ).map(([id, label]) => (
@@ -336,6 +524,7 @@ export default function ShoppingListScreen() {
               accent={ACCENT}
               lift={lift}
               onToggle={() => togglePurchased(item.id)}
+              onToggleFavorite={() => void toggleFavorite(item.id)}
               onPress={() => openEdit(item)}
               onLongDelete={() => {
                 Alert.alert('Remove item?', item.name, [
@@ -382,12 +571,29 @@ export default function ShoppingListScreen() {
                 placeholderTextColor={palette.textMuted}
                 style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
               />
-              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Estimated price</Text>
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Unit price</Text>
               <TextInput
                 value={formPrice}
                 onChangeText={setFormPrice}
                 placeholder="0"
                 keyboardType="decimal-pad"
+                placeholderTextColor={palette.textMuted}
+                style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+              />
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Quantity</Text>
+              <TextInput
+                value={formQty}
+                onChangeText={setFormQty}
+                placeholder="1"
+                keyboardType="number-pad"
+                placeholderTextColor={palette.textMuted}
+                style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+              />
+              <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Store / trip (optional)</Text>
+              <TextInput
+                value={formStore}
+                onChangeText={setFormStore}
+                placeholder="e.g. Costco, weekly run"
                 placeholderTextColor={palette.textMuted}
                 style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
               />
@@ -434,6 +640,22 @@ export default function ShoppingListScreen() {
                     />
                     <Text style={{ color: palette.text }}>Purchased</Text>
                   </Pressable>
+                  {formPurchased ? (
+                    <>
+                      <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Actual line total ($)</Text>
+                      <TextInput
+                        value={formActual}
+                        onChangeText={setFormActual}
+                        placeholder="Receipt line / total for this item"
+                        keyboardType="decimal-pad"
+                        placeholderTextColor={palette.textMuted}
+                        style={[
+                          styles.input,
+                          { color: palette.text, borderColor: palette.border, backgroundColor: palette.card },
+                        ]}
+                      />
+                    </>
+                  ) : null}
                 </>
               ) : null}
               <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>Note (optional)</Text>
@@ -503,6 +725,7 @@ function ShoppingRow({
   accent,
   lift,
   onToggle,
+  onToggleFavorite,
   onPress,
   onLongDelete,
 }: {
@@ -511,9 +734,12 @@ function ShoppingRow({
   accent: string;
   lift: ReturnType<typeof getCardShadow>;
   onToggle: () => void;
+  onToggleFavorite: () => void;
   onPress: () => void;
   onLongDelete: () => void;
 }) {
+  const line = shoppingLineEstimate(item);
+  const qty = item.quantity ?? 1;
   return (
     <View
       style={[
@@ -533,6 +759,13 @@ function ShoppingRow({
           color={item.purchased ? accent : palette.textMuted}
         />
       </Pressable>
+      <Pressable onPress={onToggleFavorite} hitSlop={10} style={styles.starHit}>
+        <MaterialIcons
+          name={item.favorite ? 'star' : 'star-border'}
+          size={22}
+          color={item.favorite ? accent : palette.textMuted}
+        />
+      </Pressable>
       <Pressable
         onPress={onPress}
         onLongPress={onLongDelete}
@@ -543,14 +776,25 @@ function ShoppingRow({
         </Text>
         <Text style={[styles.itemMeta, { color: palette.textSecondary }]}>
           {SHOPPING_CATEGORY_LABELS[item.category]} · {item.needKind === 'need' ? 'Need' : 'Want'} · {item.priority}
+          {qty > 1 ? ` · ×${qty}` : ''}
         </Text>
+        {item.storeLabel ? (
+          <Text style={[styles.itemStore, { color: palette.textMuted }]} numberOfLines={1}>
+            {item.storeLabel}
+          </Text>
+        ) : null}
         {item.note ? (
           <Text style={[styles.itemNote, { color: palette.textMuted }]} numberOfLines={2}>
             {item.note}
           </Text>
         ) : null}
       </Pressable>
-      <Text style={[styles.itemPrice, { color: palette.text }]}>{money(item.estimatedPrice)}</Text>
+      <View style={styles.priceCol}>
+        <Text style={[styles.itemPrice, { color: palette.text }]}>{money(line)}</Text>
+        {item.purchased && item.actualPrice != null ? (
+          <Text style={[styles.itemActual, { color: accent }]}>act {money(item.actualPrice)}</Text>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -618,10 +862,75 @@ const styles = StyleSheet.create({
   chipText: { ...typography.captionStrong, fontSize: 12 },
   empty: { ...typography.body, marginHorizontal: spacing.lg, marginBottom: spacing.md },
   listPad: { paddingBottom: 100 },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+  },
+  searchInput: {
+    flex: 1,
+    ...typography.body,
+    paddingVertical: 4,
+  },
+  tripCard: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    padding: spacing.lg,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    gap: spacing.sm,
+  },
+  tripKicker: { ...typography.label, letterSpacing: 0.8 },
+  tripLine: { ...typography.caption },
+  tripInputs: { flexDirection: 'row', gap: spacing.md },
+  tripField: { flex: 1 },
+  fieldMini: { ...typography.caption, marginBottom: 4 },
+  tripInput: {
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    ...typography.body,
+  },
+  tripSave: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+  },
+  tripSaveLabel: { ...typography.captionStrong, color: '#0a0a0b' },
+  tripHint: { ...typography.caption, marginTop: 4 },
+  stapleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    maxWidth: 200,
+  },
+  stapleChipText: { ...typography.captionStrong, fontSize: 12, flexShrink: 1 },
+  dupeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+  },
+  dupeBtnText: { ...typography.captionStrong, fontSize: 12 },
   itemCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.md,
+    gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginBottom: spacing.sm,
     padding: spacing.md,
@@ -629,11 +938,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   checkHit: { paddingTop: 2 },
+  starHit: { paddingTop: 2 },
   itemBodyPress: { flex: 1, minWidth: 0 },
   itemName: { ...typography.bodyStrong },
   itemMeta: { ...typography.caption, marginTop: 4 },
+  itemStore: { ...typography.caption, marginTop: 2, fontStyle: 'italic' },
   itemNote: { ...typography.caption, marginTop: 6, fontStyle: 'italic' },
+  priceCol: { alignItems: 'flex-end', minWidth: 72 },
   itemPrice: { ...typography.bodyStrong },
+  itemActual: { ...typography.caption, marginTop: 2, fontVariant: ['tabular-nums'] },
   fab: {
     position: 'absolute',
     right: spacing.lg,

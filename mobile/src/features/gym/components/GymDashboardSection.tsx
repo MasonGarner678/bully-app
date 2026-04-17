@@ -22,6 +22,7 @@ import { GymCoachMicroStrip } from '@/features/gym/components/GymCoachMicroStrip
 import { getWorkoutDnaForCategory } from '@/features/gym/data/workoutDnaMap';
 import { gymExerciseKey } from '@/features/gym/services/gymExerciseKey';
 import type { ExercisePerformanceRecord } from '@/features/gym/services/gymOsStorage';
+import type { GymLastSessionSummary } from '@/features/gym/services/gymWorkspaceStorage';
 
 const { spacing, borderRadius, typography } = theme;
 
@@ -58,6 +59,16 @@ interface GymDashboardSectionProps {
   completedWorkoutsAllTime: number;
   customWorkout: GymWorkout;
   onCustomWorkoutChange: (workout: GymWorkout) => void;
+  savedCustomWorkouts: GymWorkout[];
+  selectedCustomWorkoutId: string | null;
+  onSelectCustomWorkout: (workoutId: string) => void;
+  onCreateCustomWorkout: () => void;
+  onSaveCustomWorkout: () => void;
+  onDuplicateToCustom: () => void;
+  favoriteWorkoutIds: string[];
+  favoriteWorkouts: GymWorkout[];
+  recentWorkouts: GymWorkout[];
+  onToggleFavoriteWorkout: (workoutId: string) => void;
   editingWorkoutId: string | null;
   workoutToEdit: GymWorkout | null;
   onOpenEdit: (workoutId: string) => void;
@@ -78,6 +89,17 @@ interface GymDashboardSectionProps {
   exerciseWeightsKg?: (number | null)[];
   setExerciseWeightsKg?: React.Dispatch<React.SetStateAction<(number | null)[]>>;
   weeklyCompletions?: number;
+  adaptiveSuggestion?: string;
+  adaptiveWeightDeltaKg?: number | null;
+  recentHistory?: Array<{
+    date: string;
+    workoutId: string;
+    workoutName?: string;
+    outcome: 'completed' | 'abandoned';
+    durationSec: number;
+    volume: number;
+  }>;
+  lastSessionSummary?: GymLastSessionSummary | null;
 }
 
 const CATEGORY_LABELS: { id: GymWorkoutCategory; label: string }[] = [
@@ -97,10 +119,30 @@ function removeExerciseAt(w: GymWorkout, index: number): GymWorkout {
   return { ...w, exercises: w.exercises.filter((_, i) => i !== index) };
 }
 
+function moveExercise(w: GymWorkout, index: number, direction: -1 | 1): GymWorkout {
+  const nextIndex = index + direction;
+  if (nextIndex < 0 || nextIndex >= w.exercises.length) return w;
+  const next = [...w.exercises];
+  const current = next[index];
+  next[index] = next[nextIndex]!;
+  next[nextIndex] = current!;
+  return { ...w, exercises: next };
+}
+
 function updateExerciseAt(w: GymWorkout, index: number, ex: GymExercise): GymWorkout {
   const next = [...w.exercises];
   next[index] = ex;
   return { ...w, exercises: next };
+}
+
+function formatDurationSec(durationSec: number): string {
+  const mins = Math.max(1, Math.round(durationSec / 60));
+  return `${mins} min`;
+}
+
+function formatVolume(volume: number): string {
+  if (volume <= 0) return 'Bodyweight / timed';
+  return `${Math.round(volume).toLocaleString()} kg vol`;
 }
 
 function CustomWorkoutBuilder({
@@ -108,11 +150,27 @@ function CustomWorkoutBuilder({
   onChange,
   accentColor,
   palette,
+  savedCustomWorkouts,
+  selectedCustomWorkoutId,
+  onSelectCustomWorkout,
+  onCreateCustomWorkout,
+  onSaveCustomWorkout,
+  onDuplicateToCustom,
+  onToggleFavoriteWorkout,
+  isFavorite,
 }: {
   workout: GymWorkout;
   onChange: (w: GymWorkout) => void;
   accentColor: string;
   palette: AppearancePalette;
+  savedCustomWorkouts: GymWorkout[];
+  selectedCustomWorkoutId: string | null;
+  onSelectCustomWorkout: (workoutId: string) => void;
+  onCreateCustomWorkout: () => void;
+  onSaveCustomWorkout: () => void;
+  onDuplicateToCustom: () => void;
+  onToggleFavoriteWorkout: (workoutId: string) => void;
+  isFavorite: boolean;
 }) {
   const textMuted = palette.textMuted;
   const addEmpty = () => {
@@ -120,6 +178,66 @@ function CustomWorkoutBuilder({
   };
   return (
     <View style={styles.exerciseList}>
+      <View style={styles.customHeaderRow}>
+        <TextInput
+          style={[
+            styles.customTitleInput,
+            { borderColor: accentColor, color: palette.text, backgroundColor: palette.surface },
+          ]}
+          value={workout.name}
+          onChangeText={(name) => onChange({ ...workout, name })}
+          placeholder="Workout title"
+          placeholderTextColor={textMuted}
+        />
+        <Pressable onPress={() => onToggleFavoriteWorkout(workout.id)} hitSlop={8}>
+          <MaterialIcons name={isFavorite ? 'star' : 'star-border'} size={22} color={accentColor} />
+        </Pressable>
+      </View>
+      <TextInput
+        style={[
+          styles.customSubtitleInput,
+          { borderColor: accentColor, color: palette.text, backgroundColor: palette.surface },
+        ]}
+        value={workout.focus}
+        onChangeText={(focus) => onChange({ ...workout, focus })}
+        placeholder="Focus / subtitle"
+        placeholderTextColor={textMuted}
+      />
+      {savedCustomWorkouts.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedTemplateRow}>
+          {savedCustomWorkouts.map((item) => {
+            const active = selectedCustomWorkoutId === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => onSelectCustomWorkout(item.id)}
+                style={[
+                  styles.savedTemplateChip,
+                  { borderColor: active ? accentColor : palette.border, backgroundColor: palette.card },
+                ]}
+              >
+                <Text style={[styles.savedTemplateName, { color: active ? accentColor : palette.text }]}>
+                  {item.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+      <View style={styles.customQuickActions}>
+        <Pressable style={[styles.inlineActionBtn, { borderColor: accentColor }]} onPress={onSaveCustomWorkout}>
+          <MaterialIcons name="save" size={16} color={accentColor} />
+          <Text style={[styles.inlineActionLabel, { color: accentColor }]}>Save template</Text>
+        </Pressable>
+        <Pressable style={[styles.inlineActionBtn, { borderColor: accentColor }]} onPress={onCreateCustomWorkout}>
+          <MaterialIcons name="note-add" size={16} color={accentColor} />
+          <Text style={[styles.inlineActionLabel, { color: accentColor }]}>New</Text>
+        </Pressable>
+        <Pressable style={[styles.inlineActionBtn, { borderColor: accentColor }]} onPress={onDuplicateToCustom}>
+          <MaterialIcons name="content-copy" size={16} color={accentColor} />
+          <Text style={[styles.inlineActionLabel, { color: accentColor }]}>Duplicate current</Text>
+        </Pressable>
+      </View>
       {workout.exercises.map((ex, i) => (
         <View key={`custom-ex-${i}`} style={styles.customExerciseRow}>
           <TextInput
@@ -158,11 +276,19 @@ function CustomWorkoutBuilder({
             ]}
             value={String(ex.reps)}
             onChangeText={(t) =>
-              onChange(updateExerciseAt(workout, i, { ...ex, reps: t || 0 }))
+              onChange(updateExerciseAt(workout, i, { ...ex, reps: parseInt(t, 10) || 0 }))
             }
             placeholder="Reps"
             placeholderTextColor={textMuted}
           />
+          <View style={styles.reorderCol}>
+            <Pressable onPress={() => onChange(moveExercise(workout, i, -1))} hitSlop={8}>
+              <MaterialIcons name="keyboard-arrow-up" size={18} color={textMuted} />
+            </Pressable>
+            <Pressable onPress={() => onChange(moveExercise(workout, i, 1))} hitSlop={8}>
+              <MaterialIcons name="keyboard-arrow-down" size={18} color={textMuted} />
+            </Pressable>
+          </View>
           <Pressable onPress={() => onChange(removeExerciseAt(workout, i))} hitSlop={8}>
             <MaterialIcons name="delete-outline" size={20} color={textMuted} />
           </Pressable>
@@ -273,7 +399,7 @@ function EditWorkoutModal({
                         },
                       ]}
                       value={String(ex.reps)}
-                      onChangeText={(t) => updateAt(i, { ...ex, reps: t || 0 })}
+                      onChangeText={(t) => updateAt(i, { ...ex, reps: parseInt(t, 10) || 0 })}
                       placeholder="Reps"
                       placeholderTextColor={palette.textMuted}
                     />
@@ -340,6 +466,16 @@ export function GymDashboardSection({
   completedWorkoutsAllTime,
   customWorkout,
   onCustomWorkoutChange,
+  savedCustomWorkouts,
+  selectedCustomWorkoutId,
+  onSelectCustomWorkout,
+  onCreateCustomWorkout,
+  onSaveCustomWorkout,
+  onDuplicateToCustom,
+  favoriteWorkoutIds,
+  favoriteWorkouts,
+  recentWorkouts,
+  onToggleFavoriteWorkout,
   editingWorkoutId,
   workoutToEdit,
   onOpenEdit,
@@ -355,6 +491,10 @@ export function GymDashboardSection({
   exerciseWeightsKg = [],
   setExerciseWeightsKg,
   weeklyCompletions = 0,
+  adaptiveSuggestion,
+  adaptiveWeightDeltaKg,
+  recentHistory = [],
+  lastSessionSummary = null,
 }: GymDashboardSectionProps) {
   const p = paletteProp ?? darkPalette;
   const isDark = isDarkProp ?? true;
@@ -429,6 +569,43 @@ export function GymDashboardSection({
         />
       ) : null}
 
+      {(favoriteWorkouts.length > 0 || recentWorkouts.length > 0) ? (
+        <View style={styles.shortcutsBlock}>
+          {favoriteWorkouts.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutRow}>
+              {favoriteWorkouts.slice(0, 5).map((workout) => (
+                <Pressable
+                  key={`fav-${workout.id}`}
+                  onPress={() => onSelectWorkout(workout.id)}
+                  style={[styles.shortcutChip, { borderColor: accentColor, backgroundColor: p.card }]}
+                >
+                  <MaterialIcons name="star" size={14} color={accentColor} />
+                  <Text style={[styles.shortcutChipLabel, { color: p.text }]} numberOfLines={1}>
+                    {workout.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+          {recentWorkouts.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutRow}>
+              {recentWorkouts.slice(0, 5).map((workout) => (
+                <Pressable
+                  key={`recent-${workout.id}`}
+                  onPress={() => onSelectWorkout(workout.id)}
+                  style={[styles.shortcutChip, { borderColor: p.border, backgroundColor: p.surfaceElevated }]}
+                >
+                  <MaterialIcons name="history" size={14} color={accentColor} />
+                  <Text style={[styles.shortcutChipLabel, { color: p.text }]} numberOfLines={1}>
+                    {workout.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+        </View>
+      ) : null}
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -480,7 +657,20 @@ export function GymDashboardSection({
                   active && { borderColor: accentColor, backgroundColor: p.surfaceElevated },
                 ]}
               >
-                <Text style={[styles.workoutName, { color: p.text }]}>{workout.name}</Text>
+                <View style={styles.workoutCardTop}>
+                  <Text style={[styles.workoutName, { color: p.text }]}>{workout.name}</Text>
+                  <Pressable
+                    onPress={() => onToggleFavoriteWorkout(workout.id)}
+                    hitSlop={8}
+                    style={styles.workoutFavoriteBtn}
+                  >
+                    <MaterialIcons
+                      name={favoriteWorkoutIds.includes(workout.id) ? 'star' : 'star-border'}
+                      size={18}
+                      color={accentColor}
+                    />
+                  </Pressable>
+                </View>
                 <Text style={[styles.workoutFocus, { color: p.textSecondary }]} numberOfLines={2}>
                   {workout.focus}
                 </Text>
@@ -536,6 +726,14 @@ export function GymDashboardSection({
             onChange={onCustomWorkoutChange}
             accentColor={accentColor}
             palette={p}
+            savedCustomWorkouts={savedCustomWorkouts}
+            selectedCustomWorkoutId={selectedCustomWorkoutId}
+            onSelectCustomWorkout={onSelectCustomWorkout}
+            onCreateCustomWorkout={onCreateCustomWorkout}
+            onSaveCustomWorkout={onSaveCustomWorkout}
+            onDuplicateToCustom={onDuplicateToCustom}
+            onToggleFavoriteWorkout={onToggleFavoriteWorkout}
+            isFavorite={favoriteWorkoutIds.includes(customWorkout.id)}
           />
         ) : selectedWorkout ? (
           <View style={styles.exerciseList}>
@@ -562,12 +760,25 @@ export function GymDashboardSection({
         {showPlannerPrimaryStart ? (
           <View style={styles.plannerActions}>
             <Pressable
-              style={[styles.primaryBtn, { backgroundColor: accentColor }]}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: accentColor },
+                !selectedWorkout && styles.sessionBtnDisabled,
+              ]}
               onPress={onStartWorkout}
+              disabled={!selectedWorkout}
             >
               <MaterialIcons name="play-arrow" size={18} color={onAccentIcon} />
               <Text style={styles.primaryBtnLabel}>Start workout</Text>
             </Pressable>
+            {adaptiveSuggestion ? (
+              <Text style={[styles.adaptiveHint, { color: p.textMuted }]}>
+                {adaptiveSuggestion}
+                {adaptiveWeightDeltaKg
+                  ? ` ${adaptiveWeightDeltaKg > 0 ? `Suggested load +${adaptiveWeightDeltaKg} kg.` : 'Suggested load -1.25 kg.'}`
+                  : ''}
+              </Text>
+            ) : null}
           </View>
         ) : activeWorkoutSession ? (
           <Text style={[styles.plannerSecondaryHint, { color: p.textMuted }]}>
@@ -591,6 +802,20 @@ export function GymDashboardSection({
           palette={p}
         />
       )}
+
+      {lastSessionSummary ? (
+        <View style={[styles.summaryCard, { borderColor: p.border, backgroundColor: p.surfaceElevated }]}>
+          <Text style={[styles.summaryTitle, { color: p.text }]}>Last outcome</Text>
+          <Text style={[styles.summaryBody, { color: p.textSecondary }]}>
+            {lastSessionSummary.workoutName} · {lastSessionSummary.outcome === 'completed' ? 'completed' : 'abandoned'} ·{' '}
+            {formatDurationSec(lastSessionSummary.durationSec)}
+          </Text>
+          <Text style={[styles.summaryBody, { color: p.textMuted }]}>
+            {lastSessionSummary.beatLastTime ? 'Beat last time.' : 'No gift points.'}{' '}
+            {lastSessionSummary.newPrCount > 0 ? `${lastSessionSummary.newPrCount} PR hit.` : 'No new PR.'}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Workout session panel: directly below planner, same section */}
       {activeWorkoutSession && (
@@ -787,6 +1012,35 @@ export function GymDashboardSection({
           </View>
         </Animated.View>
       )}
+
+      {recentHistory.length > 0 ? (
+        <View style={[styles.historyCard, { borderColor: p.border, backgroundColor: p.card }]}>
+          <Text style={[styles.historyTitle, { color: p.text }]}>Recent history</Text>
+          {recentHistory.map((log, index) => (
+            <View key={`${log.date}-${log.workoutId}-${index}`} style={styles.historyRow}>
+              <View style={styles.historyLeft}>
+                <Text style={[styles.historyWorkout, { color: p.text }]} numberOfLines={1}>
+                  {log.workoutName ?? 'Workout'}
+                </Text>
+                <Text style={[styles.historyMetaText, { color: p.textMuted }]}>
+                  {log.date} · {formatDurationSec(log.durationSec)}
+                </Text>
+              </View>
+              <View style={styles.historyRight}>
+                <Text
+                  style={[
+                    styles.historyOutcome,
+                    { color: log.outcome === 'completed' ? accentColor : p.textMuted },
+                  ]}
+                >
+                  {log.outcome}
+                </Text>
+                <Text style={[styles.historyMetaText, { color: p.textMuted }]}>{formatVolume(log.volume)}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -832,6 +1086,27 @@ const styles = StyleSheet.create({
   sectionSearchBtn: {
     padding: spacing.xs,
   },
+  shortcutsBlock: {
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  shortcutRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  shortcutChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    maxWidth: 220,
+  },
+  shortcutChipLabel: {
+    ...typography.captionStrong,
+  },
   categoryRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -856,9 +1131,19 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
   },
+  workoutCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  workoutFavoriteBtn: {
+    paddingTop: 2,
+  },
   workoutName: {
     ...typography.bodyStrong,
     marginBottom: spacing.xs,
+    flex: 1,
   },
   workoutFocus: {
     ...typography.caption,
@@ -893,6 +1178,56 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.sm,
   },
+  customHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  customTitleInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    ...typography.bodyStrong,
+  },
+  customSubtitleInput: {
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    ...typography.caption,
+  },
+  savedTemplateRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  savedTemplateChip: {
+    borderWidth: 1,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  savedTemplateName: {
+    ...typography.captionStrong,
+  },
+  customQuickActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  inlineActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  inlineActionLabel: {
+    ...typography.captionStrong,
+  },
   customInput: {
     flex: 1,
     borderWidth: 1,
@@ -908,6 +1243,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
     ...typography.caption,
+  },
+  reorderCol: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addExerciseBtn: {
     flexDirection: 'row',
@@ -991,6 +1330,10 @@ const styles = StyleSheet.create({
   plannerActions: {
     gap: spacing.sm,
   },
+  adaptiveHint: {
+    ...typography.caption,
+    textAlign: 'center',
+  },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1050,6 +1393,20 @@ const styles = StyleSheet.create({
     ...typography.caption,
     marginTop: spacing.md,
     textAlign: 'center',
+  },
+  summaryCard: {
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: 4,
+  },
+  summaryTitle: {
+    ...typography.captionStrong,
+    textTransform: 'uppercase',
+  },
+  summaryBody: {
+    ...typography.caption,
   },
   sessionSubtitle: {
     ...typography.caption,
@@ -1153,6 +1510,38 @@ const styles = StyleSheet.create({
   },
   giveUpBtnLabel: {
     ...typography.body,
+  },
+  historyCard: {
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  historyTitle: {
+    ...typography.bodyStrong,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  historyLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historyRight: {
+    alignItems: 'flex-end',
+  },
+  historyWorkout: {
+    ...typography.captionStrong,
+  },
+  historyOutcome: {
+    ...typography.captionStrong,
+    textTransform: 'capitalize',
+  },
+  historyMetaText: {
+    ...typography.caption,
   },
 });
 

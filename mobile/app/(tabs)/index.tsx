@@ -65,6 +65,8 @@ import {
   getWorkoutById,
   getWorkoutsByCategory,
   createEmptyCustomWorkout,
+  estimateWorkoutMinutes,
+  getWorkoutKind,
   type GymWorkout,
   type GymWorkoutCategory,
 } from '@/features/gym/data/gymWorkouts';
@@ -75,7 +77,8 @@ import { StreakWidget } from '@/features/streaks/components/StreakWidget';
 import { getCompletedWorkoutsCount } from '@/features/gym/services/gymProgressStorage';
 import { useGymOs } from '@/features/gym/contexts/GymOsContext';
 import { weeklyCompletedWorkouts } from '@/features/gym/services/gymRealityCheck';
-import { applyAdjustmentToWorkout } from '@/features/gym/services/gymAdaptive';
+import { applyAdjustmentToWorkout, getAdaptiveSuggestion } from '@/features/gym/services/gymAdaptive';
+import { getWorkoutDnaForCategory } from '@/features/gym/data/workoutDnaMap';
 import type { TaskPriority, TaskRecurrence } from '@/shared/data/mock';
 import { budgetPaceFromPercent } from '@/features/finance/services/financePace';
 import {
@@ -89,6 +92,12 @@ import {
   markSevenDayPromptConsumed,
   markPlusPromptShown,
 } from '@/features/plus/services/plusPrompts';
+import {
+  loadGymWorkspaceState,
+  pushRecentId,
+  saveGymWorkspaceState,
+  type GymLastSessionSummary,
+} from '@/features/gym/services/gymWorkspaceStorage';
 
 const { colors, spacing, typography, borderRadius } = theme;
 
@@ -121,7 +130,13 @@ export default function HomeScreen() {
   const [selectedGymCategory, setSelectedGymCategory] = useState<GymWorkoutCategory>('chest');
   const [gymCompletedAllTime, setGymCompletedAllTime] = useState(0);
   const [customWorkout, setCustomWorkout] = useState<GymWorkout>(() => createEmptyCustomWorkout());
+  const [savedCustomWorkouts, setSavedCustomWorkouts] = useState<GymWorkout[]>([]);
+  const [selectedCustomWorkoutId, setSelectedCustomWorkoutId] = useState<string | null>(null);
   const [editedWorkouts, setEditedWorkouts] = useState<Record<string, GymWorkout>>({});
+  const [weeklyAssignments, setWeeklyAssignments] = useState<Partial<Record<number, string>>>({});
+  const [favoriteWorkoutIds, setFavoriteWorkoutIds] = useState<string[]>([]);
+  const [recentWorkoutIds, setRecentWorkoutIds] = useState<string[]>([]);
+  const [gymLastSessionSummary, setGymLastSessionSummary] = useState<GymLastSessionSummary | null>(null);
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [selectedStudyDate, setSelectedStudyDate] = useState<Date>(new Date());
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
@@ -129,6 +144,7 @@ export default function HomeScreen() {
   const hasSeededGymTasks = useRef(false);
   const customWorkoutRef = useRef(customWorkout);
   customWorkoutRef.current = customWorkout;
+  const gymWorkspaceHydrated = useRef(false);
 
   const gymOs = useGymOs();
   const { selectedModeId, isLoading } = useStoredPreferences();
@@ -142,10 +158,22 @@ export default function HomeScreen() {
   const heroModeLayout = isGym || isSchool || isMoney;
 
   const gymDayPlan = isGym ? getPlanForDate(selectedDate) : null;
+  const resolveWorkoutById = useCallback(
+    (id: string | null | undefined): GymWorkout | null => {
+      if (!id) return null;
+      return (
+        savedCustomWorkouts.find((workout) => workout.id === id) ??
+        editedWorkouts[id] ??
+        getWorkoutById(id) ??
+        null
+      );
+    },
+    [editedWorkouts, savedCustomWorkouts]
+  );
   const displayWorkout: GymWorkout | null = isGym
     ? selectedGymCategory === 'custom'
       ? customWorkout
-      : (editedWorkouts[selectedWorkoutId ?? ''] ?? getWorkoutById(selectedWorkoutId) ?? null)
+      : resolveWorkoutById(selectedWorkoutId)
     : null;
   const effectiveGymWorkout = useMemo(() => {
     if (!isGym || !displayWorkout) return null;
@@ -154,6 +182,14 @@ export default function HomeScreen() {
   const gymMissionCanStart =
     !!effectiveGymWorkout &&
     (selectedGymCategory !== 'custom' || (effectiveGymWorkout.exercises?.length ?? 0) > 0);
+  const gymWorkoutKind = getWorkoutKind(effectiveGymWorkout);
+  const gymAdaptiveSuggestion = useMemo(
+    () =>
+      effectiveGymWorkout
+        ? getAdaptiveSuggestion(gymOs.adjustments[effectiveGymWorkout.id])
+        : { label: 'Pick a workout first.', suggestedWeightDeltaKg: null },
+    [effectiveGymWorkout, gymOs.adjustments]
+  );
   const weeklyGymCompletions = useMemo(
     () => (isGym ? weeklyCompletedWorkouts(gymOs.sessionLogs, getTodayDateStr()) : 0),
     [isGym, gymOs.sessionLogs]
@@ -161,6 +197,20 @@ export default function HomeScreen() {
   const workoutsForCategory: GymWorkout[] = isGym
     ? getWorkoutsByCategory(selectedGymCategory)
     : [];
+  const favoriteWorkouts = useMemo(
+    () =>
+      favoriteWorkoutIds
+        .map((id) => resolveWorkoutById(id))
+        .filter((workout): workout is GymWorkout => !!workout),
+    [favoriteWorkoutIds, resolveWorkoutById]
+  );
+  const recentWorkouts = useMemo(
+    () =>
+      recentWorkoutIds
+        .map((id) => resolveWorkoutById(id))
+        .filter((workout): workout is GymWorkout => !!workout),
+    [recentWorkoutIds, resolveWorkoutById]
+  );
 
   const dateStrOverride = isGym
     ? selectedDate.toISOString().slice(0, 10)
@@ -236,16 +286,82 @@ export default function HomeScreen() {
   }, [workoutOutcomeRev, gymOs.activeWorkoutSession, gymOs.sessionLogs.length]);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const workspace = await loadGymWorkspaceState();
+      if (cancelled) return;
+      setWeeklyAssignments(workspace.weeklyAssignments);
+      setEditedWorkouts(workspace.editedWorkouts);
+      setSavedCustomWorkouts(workspace.customWorkouts);
+      setSelectedCustomWorkoutId(workspace.selectedCustomWorkoutId);
+      setFavoriteWorkoutIds(workspace.favoriteWorkoutIds);
+      setRecentWorkoutIds(workspace.recentWorkoutIds);
+      setGymLastSessionSummary(workspace.lastSessionSummary);
+      const savedSelected =
+        workspace.selectedCustomWorkoutId != null
+          ? workspace.customWorkouts.find((w) => w.id === workspace.selectedCustomWorkoutId)
+          : null;
+      if (savedSelected) setCustomWorkout(savedSelected);
+      gymWorkspaceHydrated.current = true;
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!gymWorkspaceHydrated.current) return;
+    void (async () => {
+      const current = await loadGymWorkspaceState();
+      await saveGymWorkspaceState({
+        ...current,
+        weeklyAssignments,
+        editedWorkouts,
+        customWorkouts: savedCustomWorkouts,
+        selectedCustomWorkoutId,
+        favoriteWorkoutIds,
+        recentWorkoutIds,
+        lastSessionSummary: gymLastSessionSummary,
+      });
+    })();
+  }, [
+    weeklyAssignments,
+    editedWorkouts,
+    savedCustomWorkouts,
+    selectedCustomWorkoutId,
+    favoriteWorkoutIds,
+    recentWorkoutIds,
+    gymLastSessionSummary,
+  ]);
+
+  useEffect(() => {
+    if (!gymOs.lastSessionSummary) return;
+    setGymLastSessionSummary(gymOs.lastSessionSummary);
+    setRecentWorkoutIds((prev) => pushRecentId(prev, gymOs.lastSessionSummary!.workoutId));
+  }, [gymOs.lastSessionSummary]);
+
+  useEffect(() => {
     setGymCustomWorkoutBridge({
-      getCustomWorkout: () => customWorkoutRef.current,
-      setCustomWorkout,
-      focusCustomWorkoutTab: () => {
+      getBuilderWorkout: () =>
+        editingWorkoutId
+          ? (editedWorkouts[editingWorkoutId] ?? getWorkoutById(editingWorkoutId) ?? customWorkoutRef.current)
+          : customWorkoutRef.current,
+      setBuilderWorkout: (workout) => {
+        if (editingWorkoutId) {
+          setEditedWorkouts((prev) => ({ ...prev, [editingWorkoutId]: workout }));
+          return;
+        }
+        setCustomWorkout(workout);
+      },
+      focusBuilderTab: () => {
+        if (editingWorkoutId) return;
         setSelectedGymCategory('custom');
         setSelectedWorkoutId(null);
       },
+      getBuilderLabel: () => (editingWorkoutId ? 'Edited workout' : 'Custom workout'),
     });
     return () => setGymCustomWorkoutBridge(null);
-  }, []);
+  }, [editingWorkoutId, editedWorkouts]);
 
   const openGymExerciseSearch = useCallback(() => {
     router.push('/gym-exercise-search');
@@ -253,15 +369,21 @@ export default function HomeScreen() {
 
   // Sync selected workout and reset per-day seed when gym day changes.
   useEffect(() => {
-    if (isGym && gymDayPlan) {
-      setSelectedWorkoutId(gymDayPlan.defaultWorkoutId);
-      const workout = getWorkoutById(gymDayPlan.defaultWorkoutId);
-      if (workout) {
-        setSelectedGymCategory(workout.category);
-      }
-      hasSeededGymTasks.current = false;
+    if (!isGym || !gymDayPlan) return;
+    const assignedId = weeklyAssignments[gymDayPlan.weekday] ?? gymDayPlan.defaultWorkoutId;
+    const workout = resolveWorkoutById(assignedId) ?? getWorkoutById(gymDayPlan.defaultWorkoutId);
+    if (workout?.category === 'custom') {
+      setSelectedCustomWorkoutId(workout.id);
+      setCustomWorkout(workout);
+      setSelectedGymCategory('custom');
+      setSelectedWorkoutId(null);
+    } else if (workout) {
+      setSelectedCustomWorkoutId(null);
+      setSelectedWorkoutId(workout.id);
+      setSelectedGymCategory(workout.category);
     }
-  }, [isGym, gymDayPlan?.defaultWorkoutId, dateStrOverride]);
+    hasSeededGymTasks.current = false;
+  }, [isGym, gymDayPlan?.defaultWorkoutId, gymDayPlan?.weekday, dateStrOverride, weeklyAssignments, resolveWorkoutById]);
 
   // Update streak when today's completion changes (once per day in storage)
   const prevSummary = useRef({ completed: 0, total: 0 });
@@ -406,6 +528,159 @@ export default function HomeScreen() {
     summary.total,
     summary.overdueIncomplete,
   ]);
+
+  const assignWorkoutToDate = useCallback((date: Date, workoutId: string) => {
+    const weekday = date.getDay();
+    setWeeklyAssignments((prev) => ({ ...prev, [weekday]: workoutId }));
+  }, []);
+
+  const toggleFavoriteWorkout = useCallback((workoutId: string) => {
+    setFavoriteWorkoutIds((prev) =>
+      prev.includes(workoutId) ? prev.filter((id) => id !== workoutId) : [workoutId, ...prev]
+    );
+  }, []);
+
+  const cycleAssignedWorkoutForDate = useCallback(
+    (date: Date) => {
+      const plan = getPlanForDate(date);
+      const currentId = weeklyAssignments[plan.weekday] ?? plan.defaultWorkoutId;
+      const current = resolveWorkoutById(currentId) ?? getWorkoutById(plan.defaultWorkoutId);
+      if (!current) return;
+      const variants =
+        current.category === 'custom'
+          ? savedCustomWorkouts
+          : getWorkoutsByCategory(current.category).filter((w) => w.category === current.category);
+      if (variants.length <= 1) return;
+      const currentIndex = Math.max(
+        0,
+        variants.findIndex((workout) => workout.id === current.id)
+      );
+      const next = variants[(currentIndex + 1) % variants.length];
+      if (!next) return;
+      assignWorkoutToDate(date, next.id);
+      setRecentWorkoutIds((prev) => pushRecentId(prev, next.id));
+      if (date.toISOString().slice(0, 10) === selectedDate.toISOString().slice(0, 10)) {
+        if (next.category === 'custom') {
+          setSelectedGymCategory('custom');
+          setSelectedCustomWorkoutId(next.id);
+          setCustomWorkout(next);
+          setSelectedWorkoutId(null);
+        } else {
+          setSelectedWorkoutId(next.id);
+          setSelectedGymCategory(next.category);
+        }
+      }
+    },
+    [assignWorkoutToDate, resolveWorkoutById, savedCustomWorkouts, selectedDate, weeklyAssignments]
+  );
+
+  const saveCurrentCustomWorkout = useCallback(() => {
+    setSavedCustomWorkouts((prev) => {
+      const trimmedName = customWorkout.name.trim() || 'Custom mission';
+      const trimmedFocus = customWorkout.focus.trim() || 'Built by you. No excuses.';
+      const nextWorkout: GymWorkout = {
+        ...customWorkout,
+        name: trimmedName,
+        focus: trimmedFocus,
+        subtitle: customWorkout.subtitle?.trim() || 'Built for the day you actually have.',
+        kind: 'custom',
+      };
+      const existingIndex = prev.findIndex((workout) => workout.id === nextWorkout.id);
+      const next =
+        existingIndex >= 0
+          ? prev.map((workout, index) => (index === existingIndex ? nextWorkout : workout))
+          : [nextWorkout, ...prev];
+      setSelectedCustomWorkoutId(nextWorkout.id);
+      setCustomWorkout(nextWorkout);
+      assignWorkoutToDate(selectedDate, nextWorkout.id);
+      return next;
+    });
+    setFavoriteWorkoutIds((prev) =>
+      prev.includes(customWorkout.id) ? prev : [customWorkout.id, ...prev]
+    );
+  }, [assignWorkoutToDate, customWorkout, selectedDate]);
+
+  const createNewCustomWorkout = useCallback(() => {
+    const next = createEmptyCustomWorkout();
+    setCustomWorkout(next);
+    setSelectedCustomWorkoutId(next.id);
+    setSelectedGymCategory('custom');
+    setSelectedWorkoutId(null);
+  }, []);
+
+  const duplicateSelectedIntoCustom = useCallback(() => {
+    if (!effectiveGymWorkout) return;
+    const copy: GymWorkout = {
+      ...effectiveGymWorkout,
+      id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      category: 'custom',
+      kind: 'custom',
+      name: `${effectiveGymWorkout.name} Copy`,
+      subtitle: 'Duplicated from your current mission.',
+      exercises: effectiveGymWorkout.exercises.map((exercise) => ({ ...exercise })),
+    };
+    setCustomWorkout(copy);
+    setSelectedCustomWorkoutId(copy.id);
+    setSelectedGymCategory('custom');
+    setSelectedWorkoutId(null);
+  }, [effectiveGymWorkout]);
+
+  const assignRecoveryMission = useCallback(() => {
+    const currentCategory = effectiveGymWorkout?.category;
+    const recoveryId =
+      currentCategory === 'cardio' ? 'recovery_cardio' : currentCategory === 'legs' ? 'leg_recovery_flow' : currentCategory === 'back' ? 'back_recovery_mobility' : currentCategory === 'shoulders' ? 'shoulder_recovery_pump' : currentCategory === 'chest' ? 'chest_tris_recovery' : 'active_recovery_1';
+    assignWorkoutToDate(selectedDate, recoveryId);
+    const recoveryWorkout = resolveWorkoutById(recoveryId);
+    if (recoveryWorkout?.category === 'custom') return;
+    setSelectedGymCategory(recoveryWorkout?.category ?? 'chest');
+    setSelectedWorkoutId(recoveryId);
+  }, [assignWorkoutToDate, effectiveGymWorkout?.category, resolveWorkoutById, selectedDate]);
+
+  const recentGymHistory = useMemo(
+    () =>
+      [...gymOs.sessionLogs]
+        .slice(-5)
+        .reverse()
+        .map((log) => ({
+          ...log,
+          workoutName: log.workoutName ?? resolveWorkoutById(log.workoutId)?.name ?? 'Workout',
+        })),
+    [gymOs.sessionLogs, resolveWorkoutById]
+  );
+
+  const plannerDayStates = useMemo(() => {
+    const start = new Date(selectedDate);
+    start.setDate(selectedDate.getDate() - selectedDate.getDay());
+    start.setHours(0, 0, 0, 0);
+    return Array.from({ length: 7 }).reduce<Record<string, { label: string; workoutName: string; status: 'active' | 'planned' | 'completed' | 'missed' | 'recovery' | 'rest' }>>((acc, _, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      const key = date.toISOString().slice(0, 10);
+      const plan = getPlanForDate(date);
+      const workout = resolveWorkoutById(weeklyAssignments[plan.weekday] ?? plan.defaultWorkoutId) ?? getWorkoutById(plan.defaultWorkoutId);
+      const logsForDate = gymOs.sessionLogs.filter((log) => log.date === key);
+      const completed = logsForDate.some((log) => log.outcome === 'completed');
+      const missed = logsForDate.some((log) => log.outcome === 'abandoned');
+      const status =
+        gymOs.activeWorkoutSession && key === calendarTodayStr
+          ? 'active'
+          : completed
+            ? 'completed'
+            : missed
+              ? 'missed'
+              : workout?.category === 'recovery'
+                ? 'recovery'
+                : workout?.category === 'rest'
+                  ? 'rest'
+                  : 'planned';
+      acc[key] = {
+        label: workout?.category === 'custom' ? 'Custom' : plan.name,
+        workoutName: workout?.name ?? 'Unassigned',
+        status,
+      };
+      return acc;
+    }, {});
+  }, [calendarTodayStr, gymOs.activeWorkoutSession, gymOs.sessionLogs, resolveWorkoutById, selectedDate, weeklyAssignments]);
 
   const handleAddTask = useCallback(async () => {
     const title = newTaskTitle.trim();
@@ -603,12 +878,29 @@ export default function HomeScreen() {
                   isDark={isDark}
                   dayPlanName={gymDayPlan?.name}
                   workoutName={effectiveGymWorkout?.name ?? 'Pick a workout'}
+                  missionSubtitle={effectiveGymWorkout?.subtitle ?? gymAdaptiveSuggestion.label}
                   workoutFocus={effectiveGymWorkout?.focus}
+                  mainMuscleFocus={effectiveGymWorkout?.mainMuscles?.[0]}
+                  estimatedMinutes={estimateWorkoutMinutes(effectiveGymWorkout)}
                   exerciseCount={effectiveGymWorkout?.exercises?.length ?? 0}
                   hasActiveSession={!!gymOs.activeWorkoutSession}
                   canStart={gymMissionCanStart}
+                  streakProtected={gymWorkoutKind !== 'rest'}
+                  workoutKind={gymWorkoutKind}
+                  dnaRows={effectiveGymWorkout ? getWorkoutDnaForCategory(effectiveGymWorkout.category) : []}
+                  onSwitchPlan={() => cycleAssignedWorkoutForDate(selectedDate)}
+                  onEditPlan={() => {
+                    if (!effectiveGymWorkout) return;
+                    if (effectiveGymWorkout.category === 'custom') {
+                      setSelectedGymCategory('custom');
+                      return;
+                    }
+                    setEditingWorkoutId(effectiveGymWorkout.id);
+                  }}
+                  onRecoveryOption={assignRecoveryMission}
                   onStart={() => {
                     if (effectiveGymWorkout && gymMissionCanStart) {
+                      setRecentWorkoutIds((prev) => pushRecentId(prev, effectiveGymWorkout.id));
                       void recordWorkoutOutcome(getTodayDateStr(), 'started').then(() =>
                         setWorkoutOutcomeRev((n) => n + 1)
                       );
@@ -638,6 +930,9 @@ export default function HomeScreen() {
                       selectedDate={selectedDate}
                       onSelectDate={setSelectedDate}
                       accentColor={accent}
+                      palette={palette}
+                      dayStates={plannerDayStates}
+                      onLongPressDate={cycleAssignedWorkoutForDate}
                     />
                   </View>
                 </ModeAccentCard>
@@ -653,14 +948,30 @@ export default function HomeScreen() {
                     setSelectedWorkoutId(null);
                   } else {
                     const list = getWorkoutsByCategory(cat);
-                    setSelectedWorkoutId(list[0]?.id ?? null);
+                    const nextId = list[0]?.id ?? null;
+                    setSelectedWorkoutId(nextId);
+                    if (nextId) assignWorkoutToDate(selectedDate, nextId);
                   }
                 }}
                 workoutsForCategory={workoutsForCategory}
                 selectedWorkout={effectiveGymWorkout}
-                onSelectWorkout={(id) => setSelectedWorkoutId(id)}
+                onSelectWorkout={(id) => {
+                  const workout = resolveWorkoutById(id);
+                  if (workout?.category === 'custom') {
+                    setSelectedGymCategory('custom');
+                    setSelectedCustomWorkoutId(workout.id);
+                    setCustomWorkout(workout);
+                    setSelectedWorkoutId(null);
+                  } else {
+                    setSelectedWorkoutId(id);
+                    if (workout) setSelectedGymCategory(workout.category);
+                  }
+                  assignWorkoutToDate(selectedDate, id);
+                  setRecentWorkoutIds((prev) => pushRecentId(prev, id));
+                }}
                 onStartWorkout={() => {
                   if (effectiveGymWorkout && gymMissionCanStart) {
+                    setRecentWorkoutIds((prev) => pushRecentId(prev, effectiveGymWorkout.id));
                     void recordWorkoutOutcome(getTodayDateStr(), 'started').then(() =>
                       setWorkoutOutcomeRev((n) => n + 1)
                     );
@@ -739,7 +1050,28 @@ export default function HomeScreen() {
                 }}
                 completedWorkoutsAllTime={gymCompletedAllTime}
                 customWorkout={customWorkout}
-                onCustomWorkoutChange={setCustomWorkout}
+                onCustomWorkoutChange={(workout) => {
+                  setCustomWorkout(workout);
+                  if (workout.id) setSelectedCustomWorkoutId(workout.id);
+                  assignWorkoutToDate(selectedDate, workout.id);
+                }}
+                savedCustomWorkouts={savedCustomWorkouts}
+                selectedCustomWorkoutId={selectedCustomWorkoutId}
+                onSelectCustomWorkout={(workoutId) => {
+                  const next = savedCustomWorkouts.find((workout) => workout.id === workoutId);
+                  if (!next) return;
+                  setSelectedGymCategory('custom');
+                  setSelectedCustomWorkoutId(next.id);
+                  setCustomWorkout(next);
+                  assignWorkoutToDate(selectedDate, next.id);
+                }}
+                onCreateCustomWorkout={createNewCustomWorkout}
+                onSaveCustomWorkout={saveCurrentCustomWorkout}
+                onDuplicateToCustom={duplicateSelectedIntoCustom}
+                favoriteWorkoutIds={favoriteWorkoutIds}
+                recentWorkouts={recentWorkouts}
+                favoriteWorkouts={favoriteWorkouts}
+                onToggleFavoriteWorkout={toggleFavoriteWorkout}
                 editingWorkoutId={editingWorkoutId}
                 workoutToEdit={
                   editingWorkoutId
@@ -750,6 +1082,7 @@ export default function HomeScreen() {
                 onCloseEdit={() => setEditingWorkoutId(null)}
                 onSaveEditedWorkout={(id, workout) => {
                   setEditedWorkouts((prev) => ({ ...prev, [id]: workout }));
+                  assignWorkoutToDate(selectedDate, id);
                   setEditingWorkoutId(null);
                 }}
                 onResetWorkout={(id) => {
@@ -763,6 +1096,10 @@ export default function HomeScreen() {
                 getDefaultWorkout={getWorkoutById}
                 onOpenExerciseSearch={openGymExerciseSearch}
                 coachStreakDays={streak.current}
+                adaptiveSuggestion={gymAdaptiveSuggestion.label}
+                adaptiveWeightDeltaKg={gymAdaptiveSuggestion.suggestedWeightDeltaKg}
+                recentHistory={recentGymHistory}
+                lastSessionSummary={gymLastSessionSummary}
               />
               </HomeSectionGroup>
             ) : null}
@@ -782,6 +1119,8 @@ export default function HomeScreen() {
                   palette={palette}
                   isDark={isDark}
                   sessionsToday={studySessionsToday}
+                  sessionsByDate={studySessionsByDate}
+                  disciplineStreakDays={streak.current}
                   onStudySessionComplete={(methodId) => recordStudySession(methodId)}
                   selectedStudyDate={selectedStudyDate}
                   deadlines={deadlines}

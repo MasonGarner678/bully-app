@@ -4,6 +4,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import { getFinanceStateRemote, setFinanceStateRemote } from '@/services/data/financeService';
 import {
   type ExpenseEntry,
   type FinanceState,
@@ -151,17 +152,28 @@ function isValidSubscription(s: unknown): s is SubscriptionEntry {
 }
 
 export async function getFinanceState(): Promise<FinanceState> {
-  const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
-  if (raw == null) {
-    const initial = seedMockState();
-    await setFinanceState(initial);
-    return initial;
+  try {
+    const remote = await getFinanceStateRemote();
+    await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(remote));
+    return remote;
+  } catch {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
+    if (raw == null) {
+      const initial = seedMockState();
+      await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(initial));
+      return initial;
+    }
+    return parseState(raw);
   }
-  return parseState(raw);
 }
 
 export async function setFinanceState(state: FinanceState): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(state));
+  try {
+    await setFinanceStateRemote(state);
+  } catch {
+    // cache remains available for offline fallback
+  }
 }
 
 /** Advance streak if this is the first qualifying action today. */

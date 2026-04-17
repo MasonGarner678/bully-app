@@ -11,6 +11,8 @@ export { FinanceSpendingSummary } from './FinanceSpendingSummary';
 export { BankOptionalCard } from './BankOptionalCard';
 export { FinanceRotatingSubline } from './FinanceRotatingSubline';
 export { FinanceTrainerSection } from './FinanceTrainerSection';
+export { FinanceMoneyMissionCard } from './FinanceMoneyMissionCard';
+export { FinanceStatusStrip } from './FinanceStatusStrip';
 export { FinanceInsightsCard } from './FinanceInsightsCard';
 export { FinanceWhyMattersRow } from './FinanceWhyMattersRow';
 export { MoneyHeroBand, MoneyModePill } from './MoneyHeroBand';

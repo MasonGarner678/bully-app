@@ -18,8 +18,8 @@ export function WorkoutDnaStrip({ rows, accentColor, palette }: Props) {
   return (
     <View style={styles.wrap}>
       <Text style={[styles.kicker, { color: accentColor }]}>Workout DNA</Text>
-      {rows.map((row) => (
-        <View key={row.label} style={styles.row}>
+      {rows.map((row, index) => (
+        <View key={`${row.label}-${index}`} style={styles.row}>
           <Text style={[styles.label, { color: palette.textSecondary }]} numberOfLines={1}>
             {row.label}
           </Text>

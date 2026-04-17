@@ -17,7 +17,7 @@ const ACCENT = MONEY?.secondaryColor ?? MONEY?.color ?? '#22c55e';
 
 export default function FinanceHomeScreen() {
   const router = useRouter();
-  const { palette } = useAppearance();
+  const { palette, isDark } = useAppearance();
   const { recordFinanceActivity } = useFinance();
 
   useFocusEffect(
@@ -39,7 +39,7 @@ export default function FinanceHomeScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <FinanceTrainerSection accentColor={ACCENT} palette={palette} />
+        <FinanceTrainerSection accentColor={ACCENT} palette={palette} isDark={isDark} />
       </ScrollView>
     </SafeAreaView>
   );

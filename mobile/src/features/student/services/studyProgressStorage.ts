@@ -4,6 +4,10 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import {
+  getStudySessionsMap as getStudySessionsMapRemote,
+  recordStudySessionRemote,
+} from '@/services/data/studentService';
 
 export interface DayStudyData {
   sessions: number;
@@ -13,20 +17,26 @@ export interface DayStudyData {
 export type StudySessionsMap = Record<string, DayStudyData>;
 
 export async function getStudySessions(): Promise<StudySessionsMap> {
-  const raw = await AsyncStorage.getItem(STORAGE_KEYS.studySessions);
-  if (raw == null) return {};
   try {
-    const parsed = JSON.parse(raw) as Record<string, { sessions?: number; lastMethodId?: string }>;
-    const out: StudySessionsMap = {};
-    for (const [date, data] of Object.entries(parsed)) {
-      out[date] = {
-        sessions: typeof data.sessions === 'number' ? data.sessions : 0,
-        lastMethodId: data.lastMethodId,
-      };
-    }
-    return out;
+    const remote = await getStudySessionsMapRemote();
+    await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
+    return remote;
   } catch {
-    return {};
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.studySessions);
+    if (raw == null) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, { sessions?: number; lastMethodId?: string }>;
+      const out: StudySessionsMap = {};
+      for (const [date, data] of Object.entries(parsed)) {
+        out[date] = {
+          sessions: typeof data.sessions === 'number' ? data.sessions : 0,
+          lastMethodId: data.lastMethodId,
+        };
+      }
+      return out;
+    } catch {
+      return {};
+    }
   }
 }
 
@@ -34,14 +44,23 @@ export async function recordStudySession(
   dateStr: string,
   methodId?: string
 ): Promise<StudySessionsMap> {
-  const map = await getStudySessions();
-  const existing = map[dateStr] ?? { sessions: 0 };
-  map[dateStr] = {
-    sessions: existing.sessions + 1,
-    lastMethodId: methodId ?? existing.lastMethodId,
+  const current = await getStudySessions();
+  const existing = current[dateStr] ?? { sessions: 0 };
+  const next = {
+    ...current,
+    [dateStr]: {
+      sessions: existing.sessions + 1,
+      lastMethodId: methodId ?? existing.lastMethodId,
+    },
   };
-  await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(map));
-  return map;
+  await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(next));
+  try {
+    const remote = await recordStudySessionRemote(dateStr, methodId);
+    await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
+    return remote;
+  } catch {
+    return next;
+  }
 }
 
 export function getTodayDateStr(): string {

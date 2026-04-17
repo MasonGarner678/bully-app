@@ -15,6 +15,7 @@ export type GymRealityInput = {
   /** Volume trend: last completed vs previous completed (same or any workout). */
   volumeTrend: 'up' | 'down' | 'flat' | 'unknown';
   streakDays: number;
+  weeklyCompletions: number;
 };
 
 function volumeTrendFromLogs(logs: SessionLogEntry[]): 'up' | 'down' | 'flat' | 'unknown' {
@@ -81,5 +82,28 @@ export function buildGymRealityInputFromLogs(
     lastOutcome: lastGymLogOutcome(logs),
     volumeTrend: volumeTrendFromLogs(logs),
     streakDays,
+    weeklyCompletions: weeklyCompletedWorkouts(logs, todayStr),
   };
+}
+
+export function getGymRealityLine(input: GymRealityInput): string {
+  if (input.skippedWorkoutToday) {
+    return 'You really came in here to quit halfway?';
+  }
+  if (input.lastOutcome === 'completed' && input.volumeTrend === 'up') {
+    return 'Better than last time. Still not impressive.';
+  }
+  if (input.lastOutcome === 'completed' && input.streakDays >= 3) {
+    return 'You kept the streak alive. Bare minimum achieved.';
+  }
+  if (input.daysSinceLastComplete >= 3) {
+    return 'Skipped again. That is becoming your personality.';
+  }
+  if (input.lastOutcome === 'abandoned') {
+    return 'Last session folded. Fix it before it becomes a habit.';
+  }
+  if (input.weeklyCompletions >= 4) {
+    return 'You keep showing up. Annoying, but useful.';
+  }
+  return 'Open the mission, do the work, leave with proof.';
 }

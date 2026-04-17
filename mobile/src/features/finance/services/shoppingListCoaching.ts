@@ -3,6 +3,7 @@
  */
 
 import type { ShoppingListItem } from '@/features/finance/types/shoppingList';
+import { shoppingLineEstimate, shoppingLinePurchasedAmount } from '@/features/finance/services/shoppingLineMath';
 
 export type ShoppingCoachTone = 'positive' | 'neutral' | 'caution' | 'sharp';
 
@@ -30,13 +31,14 @@ export function shoppingListTotals(items: ShoppingListItem[]): {
   let purchasedCount = 0;
   for (const i of items) {
     if (i.purchased) {
-      purchasedTotal += i.estimatedPrice;
+      purchasedTotal += shoppingLinePurchasedAmount(i);
       purchasedCount += 1;
     } else {
-      unpurchasedTotal += i.estimatedPrice;
+      const line = shoppingLineEstimate(i);
+      unpurchasedTotal += line;
       openCount += 1;
-      if (i.needKind === 'need') unpurchasedNeed += i.estimatedPrice;
-      else unpurchasedWant += i.estimatedPrice;
+      if (i.needKind === 'need') unpurchasedNeed += line;
+      else unpurchasedWant += line;
     }
   }
   return {
