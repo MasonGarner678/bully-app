@@ -1,102 +1,79 @@
+/** TODO: Background timer + notifications for focus blocks. */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { StudyMethodTimerConfig } from '@/features/student/data/studyMethods';
 
 export type PomodoroPhase = 'work' | 'break';
 
-export interface PomodoroConfig {
-  workMinutes: number;
-  breakMinutes: number;
-}
-
-export interface PomodoroState {
+export type PomodoroState = {
   phase: PomodoroPhase;
   remainingSeconds: number;
   isRunning: boolean;
   completedWorkSessions: number;
+};
+
+function formatTime(totalSec: number): string {
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function usePomodoroTimer(initialConfig: PomodoroConfig = { workMinutes: 25, breakMinutes: 5 }) {
-  const [config, setConfig] = useState<PomodoroConfig>(initialConfig);
-  const [state, setState] = useState<PomodoroState>({
-    phase: 'work',
-    remainingSeconds: initialConfig.workMinutes * 60,
-    isRunning: false,
-    completedWorkSessions: 0,
-  });
+export function usePomodoroTimer(initial: StudyMethodTimerConfig) {
+  const [config, setConfig] = useState(initial);
+  const [phase, setPhase] = useState<PomodoroPhase>('work');
+  const [remainingSeconds, setRemainingSeconds] = useState(initial.workMinutes * 60);
+  const [isRunning, setIsRunning] = useState(false);
+  const [completedWorkSessions, setCompletedWorkSessions] = useState(0);
+  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const clearTimer = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
+  const clearTick = () => {
+    if (tickRef.current) {
+      clearInterval(tickRef.current);
+      tickRef.current = null;
     }
   };
 
-  const tick = useCallback(() => {
-    setState((prev) => {
-      if (!prev.isRunning) return prev;
-      if (prev.remainingSeconds <= 1) {
-        // Switch phase
-        if (prev.phase === 'work') {
-          return {
-            phase: 'break',
-            remainingSeconds: config.breakMinutes * 60,
-            isRunning: true,
-            completedWorkSessions: prev.completedWorkSessions + 1,
-          };
-        }
-        return {
-          phase: 'work',
-          remainingSeconds: config.workMinutes * 60,
-          isRunning: true,
-          completedWorkSessions: prev.completedWorkSessions,
-        };
-      }
-      return { ...prev, remainingSeconds: prev.remainingSeconds - 1 };
-    });
-  }, [config.breakMinutes, config.workMinutes]);
+  useEffect(() => clearTick, []);
 
   useEffect(() => {
-    if (state.isRunning && !intervalRef.current) {
-      intervalRef.current = setInterval(tick, 1000);
+    if (!isRunning) {
+      clearTick();
+      return;
     }
-    if (!state.isRunning && intervalRef.current) {
-      clearTimer();
-    }
-    return clearTimer;
-  }, [state.isRunning, tick]);
+    tickRef.current = setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev > 1) return prev - 1;
+        clearTick();
+        setIsRunning(false);
+        if (phase === 'work') {
+          setCompletedWorkSessions((c) => c + 1);
+          setPhase('break');
+          return config.breakMinutes * 60;
+        }
+        setPhase('work');
+        return config.workMinutes * 60;
+      });
+    }, 1000);
+    return clearTick;
+  }, [isRunning, phase, config.breakMinutes, config.workMinutes]);
 
-  const start = useCallback(() => {
-    setState((prev) => ({ ...prev, isRunning: true }));
+  const updateConfig = useCallback((next: StudyMethodTimerConfig) => {
+    setConfig(next);
+    setPhase('work');
+    setRemainingSeconds(next.workMinutes * 60);
+    setIsRunning(false);
   }, []);
 
-  const pause = useCallback(() => {
-    setState((prev) => ({ ...prev, isRunning: false }));
-  }, []);
-
+  const start = useCallback(() => setIsRunning(true), []);
+  const pause = useCallback(() => setIsRunning(false), []);
   const reset = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      phase: 'work',
-      remainingSeconds: config.workMinutes * 60,
-      isRunning: false,
-    }));
+    setIsRunning(false);
+    setPhase('work');
+    setRemainingSeconds(config.workMinutes * 60);
+    setCompletedWorkSessions(0);
   }, [config.workMinutes]);
 
-  const updateConfig = useCallback((next: PomodoroConfig) => {
-    setConfig(next);
-    setState((prev) => ({
-      ...prev,
-      phase: 'work',
-      remainingSeconds: next.workMinutes * 60,
-      isRunning: false,
-    }));
-  }, []);
-
-  const minutes = Math.floor(state.remainingSeconds / 60)
-    .toString()
-    .padStart(2, '0');
-  const seconds = (state.remainingSeconds % 60).toString().padStart(2, '0');
+  const state: PomodoroState = { phase, remainingSeconds, isRunning, completedWorkSessions };
 
   return {
     config,
@@ -105,7 +82,6 @@ export function usePomodoroTimer(initialConfig: PomodoroConfig = { workMinutes: 
     pause,
     reset,
     updateConfig,
-    timeLabel: `${minutes}:${seconds}`,
+    timeLabel: formatTime(remainingSeconds),
   };
 }
-

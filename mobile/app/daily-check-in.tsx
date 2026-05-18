@@ -1,95 +1,126 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+/**
+ * Global daily check-in modal.
+ */
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton } from '@/shared/ui/buttons';
-import { getModeById } from '@/shared/data/modes';
-import { theme } from '@/shared/theme/theme';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AppButton, AppCard } from '@/components/primitives';
 import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
-import { recordGlobalCheckIn } from '@/features/streaks/services/discipline';
-import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
-import { useAppearance } from '@/shared/contexts/AppearanceContext';
-
-const { colors, spacing, borderRadius, typography } = theme;
-
-const LINES = [
-  'Accountability logged. Now execute.',
-  "You're on the record. Make the day match.",
-  'Check-in done. The rest is behavior.',
-];
-
-function pickLine(): string {
-  return LINES[Math.floor(Math.random() * LINES.length)] ?? LINES[0];
-}
+import {
+  hasGlobalCheckInForDate,
+  recordGlobalCheckIn,
+} from '@/features/streaks/services/discipline';
+import { useTheme } from '@/theme';
 
 export default function DailyCheckInScreen() {
   const router = useRouter();
-  const { palette } = useAppearance();
-  const { selectedModeId } = useStoredPreferences();
-  const mode = getModeById(selectedModeId ?? undefined);
-  const accent = mode?.primaryColor ?? mode?.color ?? colors.accent;
+  const theme = useTheme();
+  const today = getTodayDateStr();
+  const [loading, setLoading] = useState(true);
+  const [checkedIn, setCheckedIn] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [done, setDone] = useState(false);
-  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void hasGlobalCheckInForDate(today).then((done) => {
+      if (!cancelled) {
+        setCheckedIn(done);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [today]);
 
   const onCheckIn = useCallback(async () => {
-    await recordGlobalCheckIn(getTodayDateStr());
-    setLine(pickLine());
-    setDone(true);
-  }, []);
+    setSubmitting(true);
+    try {
+      await recordGlobalCheckIn(today);
+      setCheckedIn(true);
+      router.back();
+    } finally {
+      setSubmitting(false);
+    }
+  }, [router, today]);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: theme.colors.background }]}
+      edges={['top', 'bottom']}
+    >
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.close}>
-          <MaterialIcons name="arrow-back" size={26} color={palette.text} />
+        <Pressable onPress={() => router.back()} hitSlop={12}>
+          <MaterialIcons name="close" size={26} color={theme.colors.text} />
         </Pressable>
-      </View>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: palette.text }]}>Daily check-in</Text>
-        <Text style={[styles.sub, { color: palette.textSecondary }]}>
-          One tap. You&apos;re not hiding from the day — you&apos;re claiming it. Your discipline score
-          tracks this.
+        <Text style={[theme.typography.h2, { color: theme.colors.text, flex: 1 }]}>
+          Daily check-in
         </Text>
-
-        {!done ? (
-          <PrimaryButton
-            title="Check in"
-            onPress={onCheckIn}
-            style={{ ...styles.btn, backgroundColor: accent }}
-          />
-        ) : (
-          <View style={[styles.card, { borderLeftColor: accent, backgroundColor: palette.surfaceElevated }]}>
-            <Text style={[styles.label, { color: accent }]}>BULLY</Text>
-            <Text style={[styles.message, { color: palette.text }]}>{line}</Text>
-            <PrimaryButton
-              title="Back to work"
-              onPress={() => router.back()}
-              style={{ ...styles.btn, backgroundColor: accent }}
-            />
-          </View>
-        )}
       </View>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={theme.colors.accent} />
+        </View>
+      ) : (
+        <View style={styles.body}>
+          <AppCard variant="elevated">
+            <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>
+              {checkedIn ? 'Already checked in today.' : 'Show up. Log the day.'}
+            </Text>
+            <Text
+              style={[
+                theme.typography.body,
+                { color: theme.colors.textSecondary, marginTop: 8 },
+              ]}
+            >
+              {checkedIn
+                ? 'You already locked in. Don\u2019t get comfortable — finish your list.'
+                : 'One tap. Streak credit. No performance theater.'}
+            </Text>
+            {!checkedIn ? (
+              <AppButton
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={submitting}
+                onPress={() => void onCheckIn()}
+                style={styles.cta}
+                hapticStrength="heavy"
+              >
+                Check in now
+              </AppButton>
+            ) : (
+              <AppButton
+                variant="secondary"
+                size="md"
+                fullWidth
+                onPress={() => router.back()}
+                style={styles.cta}
+              >
+                Back to home
+              </AppButton>
+            )}
+          </AppCard>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: { alignItems: 'flex-end', paddingHorizontal: spacing.lg },
-  close: { padding: spacing.sm },
-  body: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  title: { ...typography.h1, color: colors.text },
-  sub: { ...typography.body, color: colors.textSecondary, marginTop: spacing.md, marginBottom: spacing.xl },
-  btn: { marginTop: spacing.lg },
-  card: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderLeftWidth: 5,
-    marginTop: spacing.lg,
+  safe: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
   },
-  label: { ...typography.label, marginBottom: spacing.sm },
-  message: { ...typography.bodyStrong, color: colors.text, lineHeight: 24, marginBottom: spacing.lg },
+  body: { padding: 20 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  cta: { marginTop: 16 },
 });

@@ -1,19 +1,25 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+/**
+ * GymTodaysMissionCard — gym home anchor. One clear mission, primary CTA, and
+ * supporting meta. Rebuilt on `@/components/primitives` + `@/theme`. Prop
+ * contract preserved.
+ */
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { theme } from '@/shared/theme/theme';
-import type { AppearancePalette } from '@/shared/theme/appearancePalette';
-import { getPrimaryCardShadow } from '@/shared/theme/cardElevation';
-import type { WorkoutDnaRow } from '@/features/gym/data/workoutDnaMap';
-import { WorkoutDnaStrip } from '@/features/gym/components/WorkoutDnaStrip';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-const { spacing, borderRadius, typography } = theme;
+import {
+  AppButton,
+  AppCard,
+} from '@/components/primitives';
+import { WorkoutDnaStrip } from '@/features/gym/components/WorkoutDnaStrip';
+import type { WorkoutDnaRow } from '@/features/gym/data/workoutDnaMap';
+import type { AppearancePalette } from '@/shared/theme/appearancePalette';
+import { useTheme } from '@/theme';
 
 export type GymTodaysMissionCardProps = {
   palette: AppearancePalette;
   accentColor: string;
   isDark: boolean;
-  /** Plan name for selected calendar day (e.g. Push). */
   dayPlanName?: string;
   workoutName: string;
   missionSubtitle?: string;
@@ -32,13 +38,27 @@ export type GymTodaysMissionCardProps = {
   onRecoveryOption?: () => void;
 };
 
-/**
- * Gym home anchor: one clear mission + primary start — distinct from generic accent cards.
- */
+function workoutKindIcon(
+  k: GymTodaysMissionCardProps['workoutKind']
+): React.ComponentProps<typeof MaterialIcons>['name'] {
+  switch (k) {
+    case 'rest':
+      return 'hotel';
+    case 'recovery':
+      return 'self-improvement';
+    case 'custom':
+      return 'tune';
+    case 'benchmark':
+      return 'military-tech';
+    default:
+      return 'sports-gymnastics';
+  }
+}
+
 export function GymTodaysMissionCard({
-  palette,
+  palette: _palette,
   accentColor,
-  isDark,
+  isDark: _isDark,
   dayPlanName,
   workoutName,
   missionSubtitle,
@@ -56,258 +76,341 @@ export function GymTodaysMissionCard({
   onEditPlan,
   onRecoveryOption,
 }: GymTodaysMissionCardProps) {
-  const lift = getPrimaryCardShadow(isDark);
-  const onAccent = '#fafafa';
+  const theme = useTheme();
 
   return (
-    <View
+    <AppCard
+      variant="elevated"
       style={[
-        styles.shell,
-        {
-          backgroundColor: palette.surfaceElevated,
-          borderColor: hasActiveSession ? accentColor : palette.border,
+        styles.card,
+        hasActiveSession && {
+          borderColor: accentColor,
+          shadowColor: accentColor,
+          shadowOpacity: 0.4,
+          shadowRadius: 20,
+          shadowOffset: { width: 0, height: 0 },
         },
-        lift,
-        hasActiveSession && styles.shellActive,
       ]}
     >
       <View style={styles.kickerRow}>
-        <Text style={[styles.kicker, { color: accentColor }]}>TODAY&apos;S MISSION</Text>
+        <View style={[styles.kickerPill, { backgroundColor: `${accentColor}1f` }]}>
+          <MaterialIcons name="bolt" size={12} color={accentColor} />
+          <Text
+            style={[
+              theme.typography.label,
+              { color: accentColor, fontSize: 10, letterSpacing: 1.2 },
+            ]}
+          >
+            TODAY&apos;S MISSION
+          </Text>
+        </View>
         {dayPlanName ? (
-          <View style={[styles.planPill, { borderColor: `${accentColor}55` }]}>
-            <Text style={[styles.planPillText, { color: palette.textSecondary }]} numberOfLines={1}>
+          <View
+            style={[
+              styles.planPill,
+              {
+                borderColor: `${accentColor}55`,
+                backgroundColor: theme.colors.surfaceElevated,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                theme.typography.captionStrong,
+                { color: theme.colors.textSecondary },
+              ]}
+              numberOfLines={1}
+            >
               {dayPlanName}
             </Text>
           </View>
         ) : null}
       </View>
-      <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
+
+      <Text
+        style={[
+          theme.typography.h1,
+          { color: theme.colors.text, marginTop: 6 },
+        ]}
+        numberOfLines={2}
+      >
         {workoutName}
       </Text>
       {missionSubtitle ? (
-        <Text style={[styles.subtitle, { color: accentColor }]} numberOfLines={2}>
+        <Text
+          style={[
+            theme.typography.captionStrong,
+            { color: accentColor, marginTop: 4 },
+          ]}
+          numberOfLines={2}
+        >
           {missionSubtitle}
         </Text>
       ) : null}
       {workoutFocus ? (
-        <Text style={[styles.focus, { color: palette.textSecondary }]} numberOfLines={2}>
+        <Text
+          style={[
+            theme.typography.body,
+            { color: theme.colors.textSecondary, marginTop: 4 },
+          ]}
+          numberOfLines={2}
+        >
           {workoutFocus}
         </Text>
       ) : null}
+
       <View style={styles.metaGrid}>
-        <View style={styles.metaChip}>
-          <MaterialIcons name="fitness-center" size={15} color={accentColor} />
-          <Text style={[styles.metaChipText, { color: palette.textSecondary }]}>
-            {mainMuscleFocus ?? 'Full body focus'}
-          </Text>
-        </View>
-        <View style={styles.metaChip}>
-          <MaterialIcons name="schedule" size={15} color={accentColor} />
-          <Text style={[styles.metaChipText, { color: palette.textSecondary }]}>
-            {estimatedMinutes > 0 ? `~${estimatedMinutes} min` : 'Open-ended'}
-          </Text>
-        </View>
-        <View style={styles.metaChip}>
-          <MaterialIcons
-            name={streakProtected ? 'local-fire-department' : 'hourglass-empty'}
-            size={15}
-            color={accentColor}
-          />
-          <Text style={[styles.metaChipText, { color: palette.textSecondary }]}>
-            {streakProtected ? 'Preserves streak' : 'Does not preserve streak'}
-          </Text>
-        </View>
-        <View style={styles.metaChip}>
-          <MaterialIcons
-            name={
-              workoutKind === 'rest'
-                ? 'hotel'
-                : workoutKind === 'recovery'
-                  ? 'self-improvement'
-                  : workoutKind === 'custom'
-                    ? 'tune'
-                    : workoutKind === 'benchmark'
-                      ? 'military-tech'
-                      : 'sports-gymnastics'
-            }
-            size={15}
-            color={accentColor}
-          />
-          <Text style={[styles.metaChipText, { color: palette.textSecondary }]}>
-            {workoutKind}
-          </Text>
-        </View>
+        <MetaChip
+          icon="fitness-center"
+          accentColor={accentColor}
+          label={mainMuscleFocus ?? 'Full body focus'}
+        />
+        <MetaChip
+          icon="schedule"
+          accentColor={accentColor}
+          label={estimatedMinutes > 0 ? `~${estimatedMinutes} min` : 'Open-ended'}
+        />
+        <MetaChip
+          icon={streakProtected ? 'local-fire-department' : 'hourglass-empty'}
+          accentColor={accentColor}
+          label={streakProtected ? 'Preserves streak' : 'No streak credit'}
+        />
+        <MetaChip
+          icon={workoutKindIcon(workoutKind)}
+          accentColor={accentColor}
+          label={workoutKind}
+        />
       </View>
-      <Text style={[styles.meta, { color: palette.textMuted }]}>
+
+      <Text
+        style={[
+          theme.typography.caption,
+          { color: theme.colors.textMuted, marginTop: 6 },
+        ]}
+      >
         {exerciseCount === 0
           ? 'Add exercises to your custom workout to start.'
           : `${exerciseCount} exercise${exerciseCount === 1 ? '' : 's'} queued`}
       </Text>
+
       {dnaRows.length > 0 ? (
-        <WorkoutDnaStrip rows={dnaRows} accentColor={accentColor} palette={palette} />
+        <WorkoutDnaStrip rows={dnaRows} accentColor={accentColor} palette={_palette} />
       ) : null}
 
       {hasActiveSession ? (
-        <View style={[styles.liveRow, { backgroundColor: `${accentColor}18` }]}>
-          <View style={styles.liveRowTop}>
+        <View
+          style={[
+            styles.liveRow,
+            { backgroundColor: `${accentColor}1a`, borderColor: `${accentColor}55` },
+          ]}
+        >
+          <View style={styles.liveDotRow}>
             <View style={[styles.liveDot, { backgroundColor: accentColor }]} />
-            <Text style={[styles.liveLabel, { color: accentColor }]}>Session in progress</Text>
+            <Text
+              style={[
+                theme.typography.bodyStrong,
+                { color: accentColor },
+              ]}
+            >
+              Session in progress
+            </Text>
           </View>
-          <Text style={[styles.liveHint, { color: palette.textSecondary }]}>
-            Finish in the workout panel below.
+          <Text
+            style={[
+              theme.typography.caption,
+              { color: theme.colors.textSecondary, marginTop: 2 },
+            ]}
+          >
+            Finish in the workout panel below — quitting writes a story.
           </Text>
         </View>
       ) : (
         <>
-          <Pressable
-            onPress={onStart}
+          <AppButton
+            variant="primary"
+            size="lg"
+            fullWidth
             disabled={!canStart}
-            style={({ pressed }) => [
-              styles.cta,
-              { backgroundColor: accentColor, opacity: !canStart ? 0.45 : pressed ? 0.9 : 1 },
-              pressed && canStart && styles.ctaPressed,
-            ]}
+            onPress={onStart}
+            iconLeft={
+              <MaterialIcons name="play-arrow" size={22} color="#fafafa" />
+            }
+            hapticStrength="heavy"
+            style={styles.cta}
           >
-            <MaterialIcons name="play-arrow" size={22} color={onAccent} />
-            <Text style={[styles.ctaLabel, { color: onAccent }]}>Start Mission</Text>
-          </Pressable>
-          <View style={styles.secondaryActions}>
-            {onSwitchPlan ? (
-              <Pressable onPress={onSwitchPlan} style={styles.secondaryAction}>
-                <MaterialIcons name="swap-horiz" size={18} color={palette.textSecondary} />
-                <Text style={[styles.secondaryActionText, { color: palette.textSecondary }]}>Switch plan</Text>
-              </Pressable>
-            ) : null}
-            {onEditPlan ? (
-              <Pressable onPress={onEditPlan} style={styles.secondaryAction}>
-                <MaterialIcons name="edit" size={18} color={palette.textSecondary} />
-                <Text style={[styles.secondaryActionText, { color: palette.textSecondary }]}>Edit plan</Text>
-              </Pressable>
-            ) : null}
-            {onRecoveryOption ? (
-              <Pressable onPress={onRecoveryOption} style={styles.secondaryAction}>
-                <MaterialIcons name="self-improvement" size={18} color={palette.textSecondary} />
-                <Text style={[styles.secondaryActionText, { color: palette.textSecondary }]}>Recovery option</Text>
-              </Pressable>
-            ) : null}
-          </View>
+            Start mission
+          </AppButton>
+          {(onSwitchPlan || onEditPlan || onRecoveryOption) && (
+            <View style={styles.secondaryActions}>
+              {onSwitchPlan ? (
+                <SecondaryAction
+                  icon="swap-horiz"
+                  label="Switch plan"
+                  onPress={onSwitchPlan}
+                />
+              ) : null}
+              {onEditPlan ? (
+                <SecondaryAction
+                  icon="edit"
+                  label="Edit plan"
+                  onPress={onEditPlan}
+                />
+              ) : null}
+              {onRecoveryOption ? (
+                <SecondaryAction
+                  icon="self-improvement"
+                  label="Recovery"
+                  onPress={onRecoveryOption}
+                />
+              ) : null}
+            </View>
+          )}
         </>
       )}
+    </AppCard>
+  );
+}
+
+function MetaChip({
+  icon,
+  accentColor,
+  label,
+}: {
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
+  accentColor: string;
+  label: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.metaChip,
+        {
+          backgroundColor: theme.colors.surfaceElevated,
+          borderColor: theme.colors.borderLight,
+        },
+      ]}
+    >
+      <MaterialIcons name={icon} size={14} color={accentColor} />
+      <Text
+        style={[
+          theme.typography.captionStrong,
+          { color: theme.colors.text },
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
 
+function SecondaryAction({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
+  label: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.secondaryAction,
+        pressed && styles.pressed,
+      ]}
+    >
+      <MaterialIcons name={icon} size={16} color={theme.colors.textSecondary} />
+      <Text
+        style={[
+          theme.typography.captionStrong,
+          { color: theme.colors.textSecondary },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  shell: {
-    borderRadius: borderRadius.xxl,
-    borderWidth: 1,
-    padding: spacing.cardPad,
-    gap: spacing.sm,
-  },
-  shellActive: {
-    borderWidth: 1.5,
+  card: {
+    overflow: 'hidden',
   },
   kickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: 8,
   },
-  kicker: {
-    ...typography.label,
-    letterSpacing: 1.2,
-    fontSize: 11,
+  kickerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   planPill: {
-    maxWidth: '48%',
-    paddingHorizontal: spacing.sm,
+    maxWidth: '50%',
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-  },
-  planPillText: {
-    ...typography.captionStrong,
-  },
-  title: {
-    ...typography.h2,
-    marginTop: spacing.xs,
-  },
-  subtitle: {
-    ...typography.captionStrong,
-  },
-  focus: {
-    ...typography.body,
-    marginTop: 2,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   metaGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+    gap: 8,
+    marginTop: 12,
   },
   metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  metaChipText: {
-    ...typography.caption,
-  },
-  meta: {
-    ...typography.caption,
-    marginTop: spacing.xs,
-  },
-  cta: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md + 2,
-    borderRadius: borderRadius.xl,
-  },
-  ctaPressed: {
-    transform: [{ scale: 0.985 }],
-  },
-  ctaLabel: {
-    ...typography.bodyStrong,
-    fontSize: 16,
-  },
-  secondaryActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginTop: spacing.sm,
-  },
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: spacing.xs,
-  },
-  secondaryActionText: {
-    ...typography.captionStrong,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   liveRow: {
-    marginTop: spacing.md,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    gap: spacing.xs,
+    marginTop: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  liveRowTop: {
+  liveDotRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 8,
   },
   liveDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
   },
-  liveLabel: {
-    ...typography.bodyStrong,
+  cta: {
+    marginTop: 14,
   },
-  liveHint: {
-    ...typography.caption,
+  secondaryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    marginTop: 10,
+  },
+  secondaryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });
+
+export default GymTodaysMissionCard;

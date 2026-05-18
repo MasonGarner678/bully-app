@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/shared/ui/buttons';
 import { OnboardingStepDots } from '@/features/auth/components/onboarding-step-dots';
 import { theme } from '@/shared/theme/theme';
+import { persistAppModeForModeId } from '@/theme';
 import { setOnboardingDone, setSelectedModeId, setBullyIntensity } from '@/shared/services/storage';
 import type { ModeId } from '@/shared/data/modes';
 import type { BullyIntensity } from '@/shared/services/storage';
@@ -22,6 +23,7 @@ export default function FinishScreen() {
     await Promise.all([
       setOnboardingDone(true),
       setSelectedModeId(mid),
+      persistAppModeForModeId(mid),
       setBullyIntensity(int),
     ]);
     router.replace('/(tabs)');

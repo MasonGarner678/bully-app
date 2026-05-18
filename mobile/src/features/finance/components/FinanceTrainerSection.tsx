@@ -26,7 +26,6 @@ import { FinanceSubscriptionsSection } from '@/features/finance/components/Finan
 import { BankOptionalCard } from '@/features/finance/components/BankOptionalCard';
 import { FinanceMoneyMissionCard } from '@/features/finance/components/FinanceMoneyMissionCard';
 import { FinanceStatusStrip } from '@/features/finance/components/FinanceStatusStrip';
-import { FinanceRealityCheckCard } from '@/features/finance/components/FinanceRealityCheckCard';
 import { FinanceTodayWeekSummary } from '@/features/finance/components/FinanceTodayWeekSummary';
 import { FinanceStreakWidget } from '@/features/finance/components/FinanceStreakWidget';
 import { HomeSectionGroup } from '@/features/dashboard/components/HomeSectionGroup';
@@ -37,12 +36,23 @@ import { getTodayDateStr } from '@/features/dashboard/services/taskStorage';
 import { currentMonthPrefix } from '@/features/finance/services/financeMetrics';
 import { buildMoneyMission, type MoneyMission } from '@/features/finance/services/financeMoneyMission';
 import { buildFinanceHeroRealityPool } from '@/features/finance/services/financeHeroReality';
+import { budgetPaceFromPercent } from '@/features/finance/services/financePace';
 import { shoppingListTotals } from '@/features/finance/services/shoppingListCoaching';
 import { hasGlobalCheckInForDate } from '@/features/streaks/services/discipline';
 import type { ExpenseEntry } from '@/features/finance/types/finance';
 import { useBankIntegration } from '@/features/finance/hooks/useBankIntegration';
 import { usePlusAccess } from '@/features/plus/hooks/usePlusAccess';
 import { financeDailyInsight } from '@/services/api/aiService';
+import {
+  AppCard,
+  HeroStat,
+  ProgressBar,
+  RealityCheckCard,
+  StreakRing,
+  WeekDots,
+  type RealityCheckSeverity,
+} from '@/components/primitives';
+import { useTheme } from '@/theme';
 
 const { spacing, typography } = theme;
 
@@ -79,6 +89,7 @@ export function FinanceTrainerSection({
   const [checkedInToday, setCheckedInToday] = useState(false);
   const { isPlus } = usePlusAccess();
   const [aiMoneyLine, setAiMoneyLine] = useState<string | null>(null);
+  const themeV2 = useTheme();
 
   useEffect(() => {
     if (!isPlus || !derived || !state) return;
@@ -194,8 +205,122 @@ export function FinanceTrainerSection({
     );
   }
 
+  /* --- Finance v2 hero metrics --- */
+  const pace = budgetPaceFromPercent(derived.percentUsed);
+  const heroSeverity: RealityCheckSeverity =
+    pace.key === 'overspending'
+      ? 'savage'
+      : pace.key === 'watch'
+        ? 'warning'
+        : state.streak.current === 0
+          ? 'warning'
+          : 'chill';
+  const paceColor =
+    pace.key === 'overspending'
+      ? themeV2.colors.error
+      : pace.key === 'watch'
+        ? themeV2.colors.warning
+        : themeV2.colors.success;
+
+  const last7DotsCompleted = ((): boolean[] => {
+    const arr: boolean[] = [];
+    const d = new Date(`${todayStr}T12:00:00`);
+    d.setDate(d.getDate() - 6);
+    const expenseDays = new Set(state.expenses.map((e) => e.date));
+    const incomeDays = new Set(state.income.map((e) => e.date));
+    for (let i = 0; i < 7; i++) {
+      const key = d.toISOString().slice(0, 10);
+      arr.push(expenseDays.has(key) || incomeDays.has(key));
+      d.setDate(d.getDate() + 1);
+    }
+    return arr;
+  })();
+
+  const formatMoney = (n: number) =>
+    n.toLocaleString(undefined, {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+    });
+
   return (
     <View style={styles.container}>
+      {/* --- Finance v2 hero: reality + premium command center --- */}
+      <View style={financeHeroStyles.heroStack}>
+        <RealityCheckCard
+          title={realityMessages[0] ?? 'Lock in before your account starts crying.'}
+          message={realityMessages[1]}
+          severity={heroSeverity}
+          mode="finance"
+          eyebrow="MONEY REALITY"
+          ctaLabel="Check in"
+          onPressCta={() => router.push('/finance/check-in' as never)}
+        />
+
+        <AppCard
+          variant="elevated"
+          title="Command center"
+          subtitle={`${pace.label} · ${derived.percentUsed}% of cap`}
+        >
+          <View style={financeHeroStyles.statsRow}>
+            <View style={financeHeroStyles.statsCol}>
+              <HeroStat
+                value={formatMoney(derived.remaining)}
+                label="Left this month"
+                sublabel={
+                  derived.percentUsed >= 100
+                    ? 'Over budget — fix it now.'
+                    : `${formatMoney(derived.spentMonth)} spent`
+                }
+                trend={
+                  derived.percentUsed >= 100
+                    ? 'down'
+                    : derived.percentUsed >= 75
+                      ? 'flat'
+                      : 'up'
+                }
+                trendValue={pace.label}
+                compact
+              />
+              <HeroStat
+                value={formatMoney(derived.spentDay)}
+                label="Today"
+                sublabel={
+                  derived.spentDay === 0
+                    ? 'Zero swipes. Discipline wins quietly.'
+                    : `${derived.txCountWeek} tx this week`
+                }
+                compact
+              />
+            </View>
+            <StreakRing
+              value={state.streak.current}
+              max={7}
+              size={96}
+              thickness={7}
+              sublabel="day streak"
+            />
+          </View>
+
+          <ProgressBar
+            value={Math.min(derived.percentUsed, 100)}
+            max={100}
+            color={paceColor}
+            label={`${derived.percentUsed}% of monthly cap`}
+            showPercent
+            height={10}
+            style={financeHeroStyles.heroProgress}
+          />
+
+          <WeekDots
+            completed={last7DotsCompleted}
+            todayIndex={6}
+            accentColor={accentColor}
+            style={financeHeroStyles.heroWeek}
+          />
+        </AppCard>
+      </View>
+
       <HomeSectionGroup
         title="Today"
         subtitle="One job. Then the rest."
@@ -345,9 +470,20 @@ export function FinanceTrainerSection({
         />
       </HomeSectionGroup>
 
-      <HomeSectionGroup title="Reality check" accentColor={accentColor} palette={palette}>
-        <FinanceRealityCheckCard messages={realityMessages} accentColor={accentColor} palette={palette} isDark={isDark} />
-      </HomeSectionGroup>
+      {realityMessages.length > 1 ? (
+        <HomeSectionGroup title="Reality check" accentColor={accentColor} palette={palette}>
+          <RealityCheckCard
+            title={
+              realityMessages[1] ??
+              'Your wallet fighting for its life.'
+            }
+            message={realityMessages[2]}
+            severity={heroSeverity === 'savage' ? 'savage' : 'warning'}
+            mode="finance"
+            eyebrow="MORE REALITY"
+          />
+        </HomeSectionGroup>
+      ) : null}
 
       {showBankCard ? (
         <View style={styles.bankBottom}>
@@ -411,4 +547,26 @@ const styles = StyleSheet.create({
   },
   aiHintLabel: { ...typography.label, fontSize: 10 },
   aiHintBody: { ...typography.caption, lineHeight: 18 },
+});
+
+const financeHeroStyles = StyleSheet.create({
+  heroStack: {
+    gap: 12,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  statsCol: {
+    flex: 1,
+    gap: 12,
+  },
+  heroProgress: {
+    marginTop: 16,
+  },
+  heroWeek: {
+    marginTop: 16,
+  },
 });

@@ -1,16 +1,28 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+/**
+ * FocusCard — Pomodoro/focus block surface for Student mode.
+ *
+ * Rebuilt on `@/components/primitives` and `@/theme`. Keeps the original prop
+ * contract so callers (StudentDashboardSection, home screen) do not need to
+ * change. `accentColor` from legacy callers is honoured for the progress bar
+ * and active border glow; the new theme provides typography, spacing, surface
+ * and elevation tokens.
+ */
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ProgressRing } from '@/shared/ui/primitives/ProgressRing';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import {
+  AppButton,
+  AppCard,
+  ProgressBar,
+} from '@/components/primitives';
 import type { AppearancePalette } from '@/shared/theme/appearancePalette';
-import { theme } from '@/shared/theme/theme';
-import { getPrimaryCardShadow } from '@/shared/theme/cardElevation';
-import * as Haptics from 'expo-haptics';
+import { useTheme } from '@/theme';
 
-const { spacing, borderRadius, typography } = theme;
-
-interface FocusCardProps {
+type Props = {
   accentColor: string;
   palette: AppearancePalette;
+  isDark: boolean;
   progress: number;
   timeLabel: string;
   phaseLabel: string;
@@ -20,13 +32,10 @@ interface FocusCardProps {
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
-  isDark?: boolean;
-}
+};
 
-/** Pomodoro focus surface — distinct from generic cards. */
 export function FocusCard({
   accentColor,
-  palette,
   progress,
   timeLabel,
   phaseLabel,
@@ -36,109 +45,177 @@ export function FocusCard({
   onStart,
   onPause,
   onReset,
-  isDark = true,
-}: FocusCardProps) {
-  const bump = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  const lift = getPrimaryCardShadow(isDark);
+}: Props) {
+  const theme = useTheme();
+  const isFocus = phaseLabel.toLowerCase().includes('focus');
 
   return (
-    <View
+    <AppCard
+      variant="elevated"
       style={[
-        styles.shell,
-        { borderColor: palette.border, backgroundColor: palette.card },
-        lift,
+        styles.card,
+        isRunning && {
+          borderColor: accentColor,
+          shadowColor: accentColor,
+          shadowOpacity: 0.35,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: 0 },
+        },
       ]}
+      contentStyle={styles.content}
     >
-      <View style={styles.header}>
-        <Text style={[styles.kicker, { color: accentColor }]}>BEGIN FOCUS BLOCK</Text>
-        <Text style={[styles.phase, { color: palette.textSecondary }]}>{phaseLabel}</Text>
-      </View>
-      {showCompleteBanner ? (
-        <View style={[styles.banner, { borderColor: accentColor }]}>
-          <Text style={[styles.bannerTitle, { color: palette.text }]}>Block finished</Text>
-          <Text style={[styles.bannerSub, { color: accentColor }]}>Do not quit between rounds.</Text>
-        </View>
-      ) : null}
-      <View style={styles.body}>
-        <ProgressRing progress={progress} size={88} strokeWidth={7} fillColor={accentColor} />
-        <View style={styles.side}>
-          <Text style={[styles.time, { color: palette.text }]}>{timeLabel}</Text>
-          <Text style={[styles.sessions, { color: accentColor }]}>
-            {sessionsToday} session{sessionsToday === 1 ? '' : 's'} today
+      <View style={styles.headerRow}>
+        <Text
+          style={[
+            theme.typography.label,
+            { color: accentColor, letterSpacing: 1.4 },
+          ]}
+        >
+          {phaseLabel.toUpperCase()}
+        </Text>
+        <View
+          style={[
+            styles.sessionsPill,
+            {
+              backgroundColor: theme.colors.surfaceElevated,
+              borderColor: theme.colors.borderLight,
+            },
+          ]}
+        >
+          <MaterialIcons
+            name="bolt"
+            size={12}
+            color={accentColor}
+          />
+          <Text
+            style={[
+              theme.typography.captionStrong,
+              { color: theme.colors.textSecondary },
+            ]}
+          >
+            {sessionsToday} today
           </Text>
-          <View style={styles.actions}>
-            <Pressable
-              style={[styles.btn, { borderColor: accentColor }]}
-              onPress={() => {
-                bump();
-                if (isRunning) onPause();
-                else onStart();
-              }}
-            >
-              <MaterialIcons name={isRunning ? 'pause' : 'play-arrow'} size={20} color={accentColor} />
-              <Text style={[styles.btnLabel, { color: accentColor }]}>
-                {isRunning ? 'Pause' : 'Start'}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.btn,
-                { borderColor: palette.border },
-                pressed && styles.btnPressed,
-              ]}
-              onPress={() => {
-                bump();
-                onReset();
-              }}
-            >
-              <MaterialIcons name="replay" size={18} color={palette.textSecondary} />
-              <Text style={[styles.btnLabelMuted, { color: palette.textSecondary }]}>Reset</Text>
-            </Pressable>
-          </View>
         </View>
       </View>
-    </View>
+
+      <Text
+        style={[
+          styles.time,
+          {
+            color: theme.colors.text,
+            fontFamily: theme.fonts.displayBold,
+          },
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {timeLabel}
+      </Text>
+
+      <ProgressBar
+        value={Math.min(100, Math.max(0, progress))}
+        max={100}
+        color={accentColor}
+        animated
+        height={10}
+        style={styles.progress}
+      />
+
+      {showCompleteBanner ? (
+        <Text
+          style={[
+            theme.typography.bodyStrong,
+            { color: accentColor, marginTop: theme.spacing.xs },
+          ]}
+        >
+          Focus block complete. Take the break you earned.
+        </Text>
+      ) : null}
+
+      <View style={styles.actions}>
+        <AppButton
+          variant="primary"
+          size="lg"
+          onPress={isRunning ? onPause : onStart}
+          iconLeft={
+            <MaterialIcons
+              name={isRunning ? 'pause' : 'play-arrow'}
+              size={22}
+              color="#fafafa"
+            />
+          }
+          hapticStrength={isRunning ? 'light' : 'medium'}
+          style={styles.primary}
+        >
+          {isRunning
+            ? isFocus
+              ? 'Pause focus'
+              : 'Pause break'
+            : isFocus
+              ? 'Start focus'
+              : 'Start break'}
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="lg"
+          onPress={onReset}
+          iconLeft={
+            <MaterialIcons
+              name="replay"
+              size={20}
+              color={theme.colors.text}
+            />
+          }
+          hapticStrength="selection"
+        >
+          Reset
+        </AppButton>
+      </View>
+    </AppCard>
   );
 }
 
 const styles = StyleSheet.create({
-  shell: {
-    borderRadius: borderRadius.xxl,
-    borderWidth: 1,
-    padding: spacing.cardPad,
-    marginBottom: spacing.md,
+  card: {
+    marginTop: 16,
   },
-  header: {
+  content: {
+    gap: 12,
+  },
+  headerRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
+    gap: 8,
   },
-  kicker: { ...typography.label },
-  phase: { ...typography.captionStrong },
-  banner: {
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
-    padding: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  bannerTitle: { ...typography.captionStrong },
-  bannerSub: { ...typography.caption, marginTop: 2 },
-  body: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  side: { flex: 1, gap: spacing.xs },
-  time: { ...typography.h2 },
-  sessions: { ...typography.captionStrong },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  btn: {
+  sessionsPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  btnLabel: { ...typography.captionStrong },
-  btnLabelMuted: { ...typography.captionStrong },
-  btnPressed: { opacity: 0.88 },
+  time: {
+    fontSize: 56,
+    lineHeight: 60,
+    letterSpacing: -1.4,
+    marginTop: 4,
+    fontVariant: ['tabular-nums'],
+  },
+  progress: {
+    marginTop: 4,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 4,
+  },
+  primary: {
+    flex: 1,
+  },
 });
+
+export default FocusCard;

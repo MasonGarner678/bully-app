@@ -1,30 +1,21 @@
-/** Lightweight pub/sub for upgrade prompts (avoid circular imports with navigation). */
+/** TODO: Typed plus prompt bus + analytics when Plus prompts expand. */
 
-export type PlusPromptReason =
-  | 'streak_break'
-  | 'seven_day'
-  | 'frequent'
-  | 'modes'
-  | 'analytics'
-  | 'bank';
+export type PlusPromptTrigger = 'streak_break' | 'seven_day' | (string & {});
 
-type Listener = (reason: PlusPromptReason) => void;
-
+type Listener = (trigger: PlusPromptTrigger) => void;
 const listeners = new Set<Listener>();
+
+export function emitPlusPrompt(trigger: PlusPromptTrigger): void {
+  listeners.forEach((fn) => {
+    try {
+      fn(trigger);
+    } catch {
+      /* noop */
+    }
+  });
+}
 
 export function subscribePlusPrompt(listener: Listener): () => void {
   listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function emitPlusPrompt(reason: PlusPromptReason): void {
-  for (const fn of listeners) {
-    try {
-      fn(reason);
-    } catch {
-      /* ignore */
-    }
-  }
+  return () => listeners.delete(listener);
 }

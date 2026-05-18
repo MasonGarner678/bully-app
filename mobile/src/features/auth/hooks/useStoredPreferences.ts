@@ -6,6 +6,7 @@
 import { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { ModeId } from '@/shared/data/modes';
+import { modeIdToAppMode, useSetMode } from '@/theme';
 import {
   getSelectedModeId,
   setSelectedModeId as persistModeId,
@@ -35,6 +36,7 @@ export function useStoredPreferences(): {
   const [selectedModeId, setModeIdState] = useState<ModeId>(DEFAULT_MODE);
   const [bullyIntensity, setIntensityState] = useState<BullyIntensity>(DEFAULT_INTENSITY);
   const [isLoading, setIsLoading] = useState(true);
+  const setThemeMode = useSetMode();
 
   useFocusEffect(
     useCallback(() => {
@@ -44,17 +46,25 @@ export function useStoredPreferences(): {
         if (!cancelled) {
           setModeIdState(modeId);
           setIntensityState(intensity);
+          const appMode = modeIdToAppMode(modeId);
+          if (appMode) {
+            void setThemeMode(appMode);
+          }
           setIsLoading(false);
         }
       });
       return () => { cancelled = true; };
-    }, [])
+    }, [setThemeMode])
   );
 
   const setSelectedModeId = useCallback(async (id: ModeId) => {
     setModeIdState(id);
     await persistModeId(id);
-  }, []);
+    const appMode = modeIdToAppMode(id);
+    if (appMode) {
+      await setThemeMode(appMode);
+    }
+  }, [setThemeMode]);
 
   const setBullyIntensity = useCallback(async (intensity: BullyIntensity) => {
     setIntensityState(intensity);

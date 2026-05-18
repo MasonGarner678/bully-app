@@ -2,16 +2,12 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
 } from 'react';
-import {
-  getAppearancePreference,
-  setAppearancePreference,
-  type AppearancePreference,
-} from '@/shared/services/storage';
-import { getPalette, type AppearancePalette } from '@/shared/theme/appearancePalette';
+import { useSetThemePreference, useTheme, useThemeContext } from '@/theme';
+import type { AppearancePalette } from '@/shared/theme/appearancePalette';
+
+export type AppearancePreference = 'light' | 'dark';
 
 type AppearanceContextValue = {
   mode: AppearancePreference;
@@ -24,39 +20,56 @@ type AppearanceContextValue = {
 
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
+function themeColorsToPalette(colors: ReturnType<typeof useTheme>['colors']): AppearancePalette {
+  return {
+    background: colors.background,
+    surface: colors.surface,
+    surfaceElevated: colors.surfaceElevated,
+    card: colors.card,
+    text: colors.text,
+    textSecondary: colors.textSecondary,
+    textMuted: colors.textMuted,
+    border: colors.border,
+    borderLight: colors.borderLight,
+    tabBar: colors.tabBar,
+    tabBarBorder: colors.tabBarBorder,
+    tabActive: colors.tabActive,
+    tabInactive: colors.tabInactive,
+  };
+}
+
+/** Bridges legacy useAppearance() to the centralized theme system. */
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<AppearancePreference>('light');
-  const [hydrated, setHydrated] = useState(false);
+  const theme = useTheme();
+  const { hydrated } = useThemeContext();
+  const setThemePreference = useSetThemePreference();
 
-  useEffect(() => {
-    getAppearancePreference().then((v) => {
-      setModeState(v);
-      setHydrated(true);
-    });
-  }, []);
+  const mode: AppearancePreference = theme.scheme === 'dark' ? 'dark' : 'light';
 
-  const setMode = useCallback(async (m: AppearancePreference) => {
-    setModeState(m);
-    await setAppearancePreference(m);
-  }, []);
+  const setMode = useCallback(
+    async (m: AppearancePreference) => {
+      await setThemePreference(m);
+    },
+    [setThemePreference]
+  );
 
   const toggle = useCallback(() => {
     const next: AppearancePreference = mode === 'light' ? 'dark' : 'light';
     void setMode(next);
   }, [mode, setMode]);
 
-  const palette = useMemo(() => getPalette(mode), [mode]);
+  const palette = useMemo(() => themeColorsToPalette(theme.colors), [theme.colors]);
 
   const value = useMemo<AppearanceContextValue>(
     () => ({
       mode,
-      isDark: mode === 'dark',
+      isDark: theme.scheme === 'dark',
       palette,
       toggle,
       setMode,
       hydrated,
     }),
-    [mode, palette, toggle, setMode, hydrated]
+    [mode, theme.scheme, palette, toggle, setMode, hydrated]
   );
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;

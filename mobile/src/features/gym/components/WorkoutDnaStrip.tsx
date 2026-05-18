@@ -1,9 +1,16 @@
-import { View, Text, StyleSheet } from 'react-native';
-import { theme } from '@/shared/theme/theme';
-import type { AppearancePalette } from '@/shared/theme/appearancePalette';
-import type { WorkoutDnaRow } from '@/features/gym/data/workoutDnaMap';
+/**
+ * WorkoutDnaStrip — labeled emphasis bars for muscle/structure breakdown.
+ *
+ * Rebuilt to use the new `ProgressBar` primitive + `@/theme`. Prop contract
+ * preserved.
+ */
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-const { spacing, borderRadius, typography } = theme;
+import { ProgressBar } from '@/components/primitives';
+import type { WorkoutDnaRow } from '@/features/gym/data/workoutDnaMap';
+import type { AppearancePalette } from '@/shared/theme/appearancePalette';
+import { useTheme } from '@/theme';
 
 type Props = {
   rows: WorkoutDnaRow[];
@@ -11,29 +18,53 @@ type Props = {
   palette: AppearancePalette;
 };
 
-/**
- * Compact “workout DNA” — structure / muscle emphasis (presentation layer).
- */
-export function WorkoutDnaStrip({ rows, accentColor, palette }: Props) {
+export function WorkoutDnaStrip({ rows, accentColor }: Props) {
+  const theme = useTheme();
+
+  if (rows.length === 0) return null;
+
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.kicker, { color: accentColor }]}>Workout DNA</Text>
+      <Text
+        style={[
+          theme.typography.label,
+          { color: accentColor, fontSize: 10, letterSpacing: 1.2 },
+        ]}
+      >
+        WORKOUT DNA
+      </Text>
       {rows.map((row, index) => (
         <View key={`${row.label}-${index}`} style={styles.row}>
-          <Text style={[styles.label, { color: palette.textSecondary }]} numberOfLines={1}>
-            {row.label}
-          </Text>
-          <View style={[styles.track, { backgroundColor: palette.border }]}>
-            <View
+          <View style={styles.headerRow}>
+            <Text
               style={[
-                styles.fill,
+                theme.typography.captionStrong,
+                { color: theme.colors.textSecondary, flex: 1 },
+              ]}
+              numberOfLines={1}
+            >
+              {row.label}
+            </Text>
+            <Text
+              style={[
+                theme.typography.captionStrong,
                 {
-                  width: `${Math.round(row.emphasis * 100)}%`,
-                  backgroundColor: accentColor,
+                  color: theme.colors.text,
+                  fontVariant: ['tabular-nums'],
                 },
               ]}
-            />
+            >
+              {Math.round(row.emphasis * 100)}%
+            </Text>
           </View>
+          <ProgressBar
+            value={Math.round(row.emphasis * 100)}
+            max={100}
+            color={accentColor}
+            trackColor={theme.colors.border}
+            height={6}
+            animated
+          />
         </View>
       ))}
     </View>
@@ -42,28 +73,19 @@ export function WorkoutDnaStrip({ rows, accentColor, palette }: Props) {
 
 const styles = StyleSheet.create({
   wrap: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  kicker: {
-    ...typography.label,
-    fontSize: 10,
-    letterSpacing: 1,
+    marginTop: 14,
+    marginBottom: 8,
+    gap: 10,
   },
   row: {
     gap: 4,
   },
-  label: {
-    ...typography.captionStrong,
-  },
-  track: {
-    height: 6,
-    borderRadius: borderRadius.full,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: 6,
-    borderRadius: borderRadius.full,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
 });
+
+export default WorkoutDnaStrip;

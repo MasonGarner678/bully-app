@@ -1,10 +1,9 @@
-/** Simple budget pace labels for the main budget card. */
+/** TODO: Smarter pace model using income + recurring bills. */
 
-export type BudgetPaceKey = 'on_track' | 'tight' | 'overspending';
+export type BudgetPaceKey = 'under' | 'watch' | 'overspending';
 
 export function budgetPaceFromPercent(percentUsed: number): { key: BudgetPaceKey; label: string } {
-  const p = Math.min(100, Math.max(0, percentUsed));
-  if (p >= 100) return { key: 'overspending', label: 'Overspending' };
-  if (p >= 82) return { key: 'tight', label: 'Tight' };
-  return { key: 'on_track', label: 'On track' };
+  if (percentUsed >= 100) return { key: 'overspending', label: 'Over budget' };
+  if (percentUsed >= 75) return { key: 'watch', label: 'Watch pace' };
+  return { key: 'under', label: 'Under control' };
 }

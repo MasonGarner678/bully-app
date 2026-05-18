@@ -1,5 +1,3 @@
-const path = require('path');
-
 module.exports = function (api) {
   api.cache(true);
   return {
@@ -8,16 +6,14 @@ module.exports = function (api) {
       [
         'babel-plugin-module-resolver',
         {
-          root: [path.resolve(__dirname)],
-          extensions: ['.ios.js', '.android.js', '.js', '.jsx', '.ts', '.tsx', '.json'],
+          root: ['./'],
           alias: {
-            '@/features': './src/features',
-            '@/shared': './src/shared',
-            '@/services': './src/services',
-            '@/constants': './constants',
+            '@': './src',
           },
+          extensions: ['.ios.js', '.android.js', '.js', '.ts', '.tsx', '.json'],
         },
       ],
+      'react-native-reanimated/plugin',
     ],
   };
 };

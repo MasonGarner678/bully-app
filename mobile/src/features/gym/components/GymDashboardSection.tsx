@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -23,6 +23,18 @@ import { getWorkoutDnaForCategory } from '@/features/gym/data/workoutDnaMap';
 import { gymExerciseKey } from '@/features/gym/services/gymExerciseKey';
 import type { ExercisePerformanceRecord } from '@/features/gym/services/gymOsStorage';
 import type { GymLastSessionSummary } from '@/features/gym/services/gymWorkspaceStorage';
+
+import {
+  AppButton,
+  AppCard,
+  HeroStat,
+  ProgressBar as AppProgressBar,
+  RealityCheckCard,
+  StreakRing,
+  WeekDots,
+  type RealityCheckSeverity,
+} from '@/components/primitives';
+import { useTheme } from '@/theme';
 
 const { spacing, borderRadius, typography } = theme;
 
@@ -502,6 +514,89 @@ export function GymDashboardSection({
   const onAccentIcon = '#fafafa';
   const isCustom = selectedCategory === 'custom';
   const sessionPulse = useRef(new Animated.Value(0)).current;
+  const themeV2 = useTheme();
+
+  // ---- Gym v2 hero derived state -----------------------------------------
+  // Last 7 days of training (true if a completed session was logged on that day).
+  const last7DotsCompleted = useMemo<boolean[]>(() => {
+    const arr: boolean[] = new Array(7).fill(false);
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    const completedSet = new Set(
+      recentHistory.filter((h) => h.outcome === 'completed').map((h) => h.date)
+    );
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const key = `${yyyy}-${mm}-${dd}`;
+      arr[i] = completedSet.has(key);
+    }
+    return arr;
+  }, [recentHistory]);
+
+  // Severity-aware "Reality check" copy reacting to slacking signals.
+  const gymReality = useMemo<{
+    title: string;
+    message?: string;
+    severity: RealityCheckSeverity;
+  }>(() => {
+    const recentlyAbandoned = lastSessionSummary?.outcome === 'abandoned';
+    const slackingAfterHistory =
+      coachStreakDays === 0 && completedWorkoutsAllTime > 3 && weeklyCompletions === 0;
+    if (recentlyAbandoned || slackingAfterHistory) {
+      return {
+        severity: 'savage',
+        title: 'Muscles not building themselves.',
+        message:
+          weeklyCompletions === 0
+            ? 'Zero sessions this week. That physique staying in your imagination.'
+            : 'You quit last time. The mirror remembers.',
+      };
+    }
+    if (weeklyCompletions === 0 && completedWorkoutsAllTime === 0) {
+      return {
+        severity: 'savage',
+        title: 'Bro opened Gym mode just to spectate.',
+        message: 'Lock in before your max becomes embarrassing.',
+      };
+    }
+    if (weeklyCompletions < 2 || coachStreakDays === 0) {
+      return {
+        severity: 'warning',
+        title: weeklyCompletions === 0 ? "Don\u2019t skip today." : 'Stack one more session.',
+        message:
+          weeklyCompletions === 0
+            ? 'Showing up is the rep that builds the streak.'
+            : 'A winning week is 3+. You\u2019re not there yet.',
+      };
+    }
+    return {
+      severity: 'chill',
+      title: `${weeklyCompletions} session${weeklyCompletions === 1 ? '' : 's'} this week.`,
+      message:
+        coachStreakDays >= 7
+          ? `${coachStreakDays}\u2011day streak. Boring is winning.`
+          : 'Show up. That\u2019s the rep.',
+    };
+  }, [
+    coachStreakDays,
+    completedWorkoutsAllTime,
+    weeklyCompletions,
+    lastSessionSummary?.outcome,
+  ]);
+
+  const WEEKLY_TARGET = 3;
+  const weeklyPct = Math.min(100, Math.round((weeklyCompletions / WEEKLY_TARGET) * 100));
+  const isAllDone =
+    !!activeWorkoutSession &&
+    activeWorkoutSession.exercises.length > 0 &&
+    sessionExerciseCompleted.length === activeWorkoutSession.exercises.length &&
+    sessionExerciseCompleted.every(Boolean);
 
   useEffect(() => {
     if (!activeWorkoutSession) {
@@ -533,16 +628,164 @@ export function GymDashboardSection({
 
   return (
     <View style={styles.container}>
-      {showProgressStrip ? (
-      <View style={styles.progressStrip}>
-        <View style={[styles.progressStat, { borderColor: p.border, backgroundColor: p.surfaceElevated }]}>
-          <Text style={[styles.progressStatValue, { color: accentColor }]}>{completedWorkoutsAllTime}</Text>
-          <Text style={[styles.progressStatLabel, { color: p.textSecondary }]}>workouts finished</Text>
-        </View>
-        <Text style={[styles.progressHint, { color: p.textMuted }]}>
-          Finish sessions clean — quitting writes the story you keep telling yourself.
-        </Text>
+      {/* === Gym v2 hero: Reality + Training Command Center ================= */}
+      <View style={v2styles.heroStack}>
+        <RealityCheckCard
+          mode="gym"
+          severity={gymReality.severity}
+          title={gymReality.title}
+          message={gymReality.message}
+          eyebrow={
+            gymReality.severity === 'savage'
+              ? 'Reality check'
+              : gymReality.severity === 'warning'
+                ? 'Show up'
+                : 'Locked in'
+          }
+        />
+
+        <AppCard
+          variant="elevated"
+          title="Training command center"
+          subtitle={
+            activeWorkoutSession
+              ? `${activeWorkoutSession.name} \u00b7 in progress`
+              : `Week target ${weeklyCompletions}/${WEEKLY_TARGET}`
+          }
+          rightSlot={
+            <MaterialIcons
+              name="fitness-center"
+              size={20}
+              color={themeV2.colors.accent}
+            />
+          }
+        >
+          <View style={v2styles.statsRow}>
+            <StreakRing
+              value={coachStreakDays}
+              max={Math.max(7, coachStreakDays)}
+              size={104}
+              thickness={8}
+              label={String(coachStreakDays)}
+              sublabel={coachStreakDays === 1 ? 'day streak' : 'day streak'}
+            />
+            <View style={v2styles.statsColumn}>
+              <HeroStat
+                value={weeklyCompletions}
+                suffix={`/${WEEKLY_TARGET}`}
+                label="THIS WEEK"
+                sublabel="completed sessions"
+                compact
+                color={
+                  weeklyCompletions >= WEEKLY_TARGET
+                    ? themeV2.colors.success
+                    : themeV2.colors.text
+                }
+              />
+              <HeroStat
+                value={completedWorkoutsAllTime}
+                label="ALL-TIME"
+                sublabel="workouts finished"
+                compact
+              />
+            </View>
+          </View>
+
+          <View style={v2styles.progressBlock}>
+            <AppProgressBar
+              value={weeklyCompletions}
+              max={WEEKLY_TARGET}
+              label="Weekly target"
+              showPercent
+              color={
+                weeklyCompletions >= WEEKLY_TARGET
+                  ? themeV2.colors.success
+                  : accentColor
+              }
+              animated
+            />
+          </View>
+
+          <View style={v2styles.weekBlock}>
+            <Text
+              style={[
+                themeV2.typography.label,
+                { color: themeV2.colors.textMuted, marginBottom: 6 },
+              ]}
+            >
+              LAST 7 DAYS
+            </Text>
+            <WeekDots
+              completed={last7DotsCompleted}
+              todayIndex={6}
+              showLabels
+              accentColor={accentColor}
+            />
+          </View>
+
+          {weeklyCompletions < WEEKLY_TARGET ? (
+            <Text
+              style={[
+                themeV2.typography.caption,
+                {
+                  color: themeV2.colors.textMuted,
+                  marginTop: 8,
+                  fontStyle: 'italic',
+                },
+              ]}
+            >
+              {weeklyPct < 34
+                ? 'Quitting writes the story you keep telling yourself.'
+                : 'One more session = a winning week.'}
+            </Text>
+          ) : (
+            <Text
+              style={[
+                themeV2.typography.caption,
+                {
+                  color: themeV2.colors.success,
+                  marginTop: 8,
+                  fontStyle: 'italic',
+                },
+              ]}
+            >
+              {'Target hit. Don\u2019t coast tomorrow.'}
+            </Text>
+          )}
+        </AppCard>
       </View>
+
+      {showProgressStrip ? (
+        <AppCard variant="default" style={v2styles.legacyStrip}>
+          <View style={v2styles.legacyStripRow}>
+            <View>
+              <Text
+                style={[
+                  themeV2.typography.hero,
+                  { color: accentColor },
+                ]}
+              >
+                {completedWorkoutsAllTime}
+              </Text>
+              <Text
+                style={[
+                  themeV2.typography.caption,
+                  { color: themeV2.colors.textSecondary },
+                ]}
+              >
+                workouts finished
+              </Text>
+            </View>
+            <Text
+              style={[
+                themeV2.typography.caption,
+                { color: themeV2.colors.textMuted, flex: 1 },
+              ]}
+            >
+              Finish sessions clean. Quitting writes the story you keep telling yourself.
+            </Text>
+          </View>
+        </AppCard>
       ) : null}
 
       <View style={styles.sectionHeaderRow}>
@@ -690,7 +933,7 @@ export function GymDashboardSection({
         <View style={styles.plannerHeader}>
           <View style={styles.plannerTitleRow}>
             <Text style={[styles.plannerTitle, { color: p.text }]}>
-              {selectedWorkout ? selectedWorkout.name : 'Workout planner'}
+              {selectedWorkout ? selectedWorkout.name : 'Pick a workout. Stop scrolling.'}
             </Text>
             <View style={styles.plannerTitleActions}>
               {onOpenExerciseSearch ? (
@@ -759,18 +1002,19 @@ export function GymDashboardSection({
         ) : null}
         {showPlannerPrimaryStart ? (
           <View style={styles.plannerActions}>
-            <Pressable
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: accentColor },
-                !selectedWorkout && styles.sessionBtnDisabled,
-              ]}
-              onPress={onStartWorkout}
+            <AppButton
+              variant="primary"
+              size="lg"
+              fullWidth
               disabled={!selectedWorkout}
+              onPress={onStartWorkout}
+              hapticStrength="heavy"
+              iconLeft={
+                <MaterialIcons name="play-arrow" size={20} color={onAccentIcon} />
+              }
             >
-              <MaterialIcons name="play-arrow" size={18} color={onAccentIcon} />
-              <Text style={styles.primaryBtnLabel}>Start workout</Text>
-            </Pressable>
+              Start workout
+            </AppButton>
             {adaptiveSuggestion ? (
               <Text style={[styles.adaptiveHint, { color: p.textMuted }]}>
                 {adaptiveSuggestion}
@@ -786,7 +1030,7 @@ export function GymDashboardSection({
           </Text>
         ) : (
           <Text style={[styles.plannerSecondaryHint, { color: p.textMuted }]}>
-            Start from Today&apos;s Mission above.
+            Lock in from Today&apos;s Mission above. Muscles aren&apos;t built by spectating.
           </Text>
         )}
       </View>
@@ -971,31 +1215,24 @@ export function GymDashboardSection({
               </Text>
             )}
           <View style={styles.sessionActions}>
-            <Pressable
-              style={[
-                styles.primaryBtn,
-                { backgroundColor: accentColor },
-                (activeWorkoutSession.exercises.length === 0 ||
-                  sessionExerciseCompleted.length !== activeWorkoutSession.exercises.length ||
-                  !sessionExerciseCompleted.every(Boolean)) && styles.sessionBtnDisabled,
-              ]}
-              onPress={
-                activeWorkoutSession.exercises.length > 0 &&
-                sessionExerciseCompleted.length === activeWorkoutSession.exercises.length &&
-                sessionExerciseCompleted.every(Boolean)
-                  ? () => onCloseSession('completed')
-                  : undefined
-              }
-              disabled={
-                activeWorkoutSession.exercises.length === 0 ||
-                sessionExerciseCompleted.length !== activeWorkoutSession.exercises.length ||
-                !sessionExerciseCompleted.every(Boolean)
+            <AppButton
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={!isAllDone}
+              onPress={isAllDone ? () => onCloseSession('completed') : undefined}
+              hapticStrength="heavy"
+              iconLeft={
+                <MaterialIcons name="check-circle" size={20} color={onAccentIcon} />
               }
             >
-              <Text style={styles.primaryBtnLabel}>Complete workout</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.giveUpBtn, { borderColor: p.textMuted }]}
+              Complete workout
+            </AppButton>
+            <AppButton
+              variant="ghost"
+              size="md"
+              fullWidth
+              hapticStrength="medium"
               onPress={() => {
                 Alert.alert(
                   'Give up?',
@@ -1007,8 +1244,8 @@ export function GymDashboardSection({
                 );
               }}
             >
-              <Text style={[styles.giveUpBtnLabel, { color: p.textMuted }]}>Give up</Text>
-            </Pressable>
+              Give up
+            </AppButton>
           </View>
         </Animated.View>
       )}
@@ -1542,6 +1779,37 @@ const styles = StyleSheet.create({
   },
   historyMetaText: {
     ...typography.caption,
+  },
+});
+
+const v2styles = StyleSheet.create({
+  heroStack: {
+    gap: 14,
+    marginBottom: spacing.md,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    marginTop: 6,
+  },
+  statsColumn: {
+    flex: 1,
+    gap: 14,
+  },
+  progressBlock: {
+    marginTop: 14,
+  },
+  weekBlock: {
+    marginTop: 14,
+  },
+  legacyStrip: {
+    marginBottom: spacing.md,
+  },
+  legacyStripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
   },
 });
 

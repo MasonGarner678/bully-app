@@ -15,7 +15,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { PrimaryButton, SecondaryButton } from '@/shared/ui/buttons';
 import { TaskCard } from '@/shared/ui/cards';
 import { CollapsibleChecklist } from '@/features/dashboard/components/CollapsibleChecklist';
 import { WeeklyPlanner } from '@/features/gym/components/WeeklyPlanner';
@@ -98,8 +97,33 @@ import {
   saveGymWorkspaceState,
   type GymLastSessionSummary,
 } from '@/features/gym/services/gymWorkspaceStorage';
+import { usePlusAccess } from '@/features/plus/hooks/usePlusAccess';
+import {
+  AppButton,
+  AppCard,
+  HeroStat,
+  ProgressBar,
+  RealityCheckCard,
+  StreakRing,
+  WeekDots,
+  type RealityCheckSeverity,
+} from '@/components/primitives';
+import { useTheme } from '@/theme';
+import type { RealityCheckCategory } from '@/shared/services/realityCheckEngine';
 
 const { colors, spacing, typography, borderRadius } = theme;
+
+function severityFromCategory(
+  cat: RealityCheckCategory,
+  streakDays: number,
+  completionRate: number
+): RealityCheckSeverity {
+  if (cat === 'missed_lazy' || cat === 'regression') return 'savage';
+  if (cat === 'warning') return 'warning';
+  if (cat === 'progress' || cat === 'consistency') return 'chill';
+  if (streakDays === 0 && completionRate < 0.25) return 'warning';
+  return 'chill';
+}
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -149,6 +173,8 @@ export default function HomeScreen() {
   const gymOs = useGymOs();
   const { selectedModeId, isLoading } = useStoredPreferences();
   const { palette, isDark, toggle: toggleAppearance } = useAppearance();
+  const themeV2 = useTheme();
+  const { isPlus } = usePlusAccess();
   const mode = getModeById(selectedModeId ?? undefined);
   const accent = getModeAccent(mode);
   const isGym = selectedModeId === 'gym';
@@ -870,6 +896,84 @@ export default function HomeScreen() {
           </View>
 
           <View style={[styles.cardsWrap, { marginTop: homeCardsOverlapHero }]}>
+            {/* Bully v2 Command Stack — primitives-based dashboard upgrade. */}
+            <View style={styles.commandStack}>
+              {!isMoney ? (
+                <RealityCheckCard
+                  title={realityHeroResult.message}
+                  severity={severityFromCategory(
+                    realityHeroResult.category,
+                    streak.current,
+                    rate
+                  )}
+                  eyebrow={getTodayLabel()}
+                  ctaLabel="Check in"
+                  onPressCta={() =>
+                    router.push((isMoney ? '/finance/check-in' : '/daily-check-in') as never)
+                  }
+                />
+              ) : null}
+
+              <AppCard
+                variant="elevated"
+                title="Today"
+                subtitle={mode?.title ?? 'Discipline'}
+              >
+                <View style={styles.commandRow}>
+                  <HeroStat
+                    value={disciplineResult.score}
+                    suffix="/100"
+                    label="Discipline"
+                    sublabel={disciplineResult.statusLabel}
+                    trend={scoreIncreased ? 'up' : undefined}
+                    trendValue={
+                      disciplineWeekAvg != null ? `Avg ${disciplineWeekAvg}` : undefined
+                    }
+                    compact
+                  />
+                  <StreakRing
+                    value={streak.current}
+                    max={7}
+                    size={96}
+                    thickness={7}
+                    sublabel="day streak"
+                  />
+                </View>
+
+                <ProgressBar
+                  value={summary.completed}
+                  max={Math.max(1, summary.total)}
+                  label={`${summary.completed}/${summary.total} tasks today`}
+                  showPercent
+                  style={styles.commandProgress}
+                />
+
+                <WeekDots
+                  completed={disciplineLast7Days.map((d) => (d.score ?? 0) >= 50)}
+                  todayIndex={6}
+                  style={styles.commandWeek}
+                />
+              </AppCard>
+
+              <AppCard
+                variant={isPlus ? 'default' : 'accent'}
+                title={isPlus ? 'Bully+ active' : 'Unlock Bully+'}
+                subtitle={
+                  isPlus
+                    ? 'Your AI coach is on. Tap for insights.'
+                    : 'AI coach, smarter check-ins, deeper insights.'
+                }
+                onPress={() => emitPlusPrompt('home_teaser')}
+                rightSlot={
+                  <MaterialIcons
+                    name={isPlus ? 'verified' : 'chevron-right'}
+                    size={20}
+                    color={themeV2.colors.accent}
+                  />
+                }
+              />
+            </View>
+
             {isGym && (
               <View style={styles.section}>
                 <GymTodaysMissionCard
@@ -1314,53 +1418,36 @@ export default function HomeScreen() {
               />
             )}
 
-            {/* Quick actions */}
+            {/* Quick actions — rebuilt with primitives, routes preserved. */}
             <View style={styles.actions}>
-              {isMoney ? (
-                <>
-                  <PrimaryButton
-                    title="Check in"
-                    onPress={() => router.push('/finance/check-in' as never)}
-                    style={StyleSheet.flatten([styles.primaryAction, { backgroundColor: accent }])}
-                  />
-                  <View style={styles.secondaryRow}>
-                    <SecondaryButton
-                      title="View progress"
-                      onPress={() => router.push('/(tabs)/progress')}
-                      style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
-                      labelColor={palette.text}
-                    />
-                    <SecondaryButton
-                      title="Change mode"
-                      onPress={() => router.push('/modes')}
-                      style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
-                      labelColor={palette.text}
-                    />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <PrimaryButton
-                    title="Check in"
-                    onPress={() => router.push('/daily-check-in' as never)}
-                    style={StyleSheet.flatten([styles.primaryAction, { backgroundColor: accent }])}
-                  />
-                  <View style={styles.secondaryRow}>
-                    <SecondaryButton
-                      title="View progress"
-                      onPress={() => router.push('/(tabs)/progress')}
-                      style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
-                      labelColor={palette.text}
-                    />
-                    <SecondaryButton
-                      title="Change mode"
-                      onPress={() => router.push('/modes')}
-                      style={StyleSheet.flatten([styles.secondaryAction, { borderColor: accent }])}
-                      labelColor={palette.text}
-                    />
-                  </View>
-                </>
-              )}
+              <AppButton
+                variant="primary"
+                size="lg"
+                fullWidth
+                onPress={() =>
+                  router.push((isMoney ? '/finance/check-in' : '/daily-check-in') as never)
+                }
+              >
+                Check in
+              </AppButton>
+              <View style={styles.secondaryRow}>
+                <AppButton
+                  variant="secondary"
+                  size="md"
+                  style={styles.secondaryAction}
+                  onPress={() => router.push('/achievements')}
+                >
+                  View progress
+                </AppButton>
+                <AppButton
+                  variant="secondary"
+                  size="md"
+                  style={styles.secondaryAction}
+                  onPress={() => router.push('/modes')}
+                >
+                  Change mode
+                </AppButton>
+              </View>
             </View>
 
             <View style={styles.bottomSpacer} />
@@ -1590,6 +1677,23 @@ const styles = StyleSheet.create({
   primaryAction: {},
   secondaryRow: { flexDirection: 'row', gap: spacing.md },
   secondaryAction: { flex: 1 },
+
+  commandStack: {
+    gap: spacing.md,
+    marginBottom: spacing.section,
+  },
+  commandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  commandProgress: {
+    marginTop: spacing.md,
+  },
+  commandWeek: {
+    marginTop: spacing.md,
+  },
 
   bottomSpacer: { height: spacing.xxl },
 

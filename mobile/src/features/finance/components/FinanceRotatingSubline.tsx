@@ -1,39 +1,19 @@
-import { useEffect, useState } from 'react';
+/** TODO: Rotating sublines for finance hero. */
+import React, { useEffect, useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
-import { theme } from '@/shared/theme/theme';
+import { typography } from '@/shared/theme/theme';
 
-const { typography } = theme;
+type Props = { messages: string[]; accentColor?: string; rotateMs?: number };
 
-interface FinanceRotatingSublineProps {
-  lines: string[];
-  accentColor: string;
-  intervalMs?: number;
-}
-
-export function FinanceRotatingSubline({
-  lines,
-  accentColor,
-  intervalMs = 4000,
-}: FinanceRotatingSublineProps) {
+export function FinanceRotatingSubline({ messages, accentColor = '#22c55e', rotateMs = 6000 }: Props) {
+  const safe = messages.length ? messages : ['Stay honest with the numbers.'];
   const [i, setI] = useState(0);
-  const safe = lines.length ? lines : ['Stay on it.'];
   useEffect(() => {
     if (safe.length <= 1) return;
-    const t = setInterval(() => setI((x) => (x + 1) % safe.length), intervalMs);
+    const t = setInterval(() => setI((x) => (x + 1) % safe.length), rotateMs);
     return () => clearInterval(t);
-  }, [safe.length, intervalMs]);
-
-  return (
-    <Text style={[styles.text, { color: accentColor }]} numberOfLines={2}>
-      {safe[i % safe.length]}
-    </Text>
-  );
+  }, [safe.length, rotateMs]);
+  return <Text style={[styles.text, { color: accentColor }]}>{safe[i]}</Text>;
 }
 
-const styles = StyleSheet.create({
-  text: {
-    ...typography.body,
-    marginTop: 4,
-    lineHeight: 22,
-  },
-});
+const styles = StyleSheet.create({ text: { ...typography.caption, lineHeight: 18 } });

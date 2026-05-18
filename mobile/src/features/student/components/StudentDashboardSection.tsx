@@ -10,7 +10,6 @@ import {
   StyleSheet,
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
 import { usePomodoroTimer } from '@/features/student/hooks/usePomodoroTimer';
 import {
   STUDY_METHOD_CATEGORIES,
@@ -33,13 +32,19 @@ import {
   sessionsInRollingDays,
 } from '@/features/student/services/studentStudyStreak';
 import { buildStudentHeroRealityPool } from '@/features/student/services/studentHeroReality';
-import { StudentStudyMissionCard } from '@/features/student/components/StudentStudyMissionCard';
-import { StudentStatusStrip } from '@/features/student/components/StudentStatusStrip';
-import { FinanceRealityCheckCard } from '@/features/finance/components/FinanceRealityCheckCard';
 import { darkPalette } from '@/shared/theme/appearancePalette';
 import type { AppearancePalette } from '@/shared/theme/appearancePalette';
 import { createStudentDashboardStyles } from './studentDashboardStyles';
 import { FocusCard } from '@/features/student/components/FocusCard';
+import {
+  AppButton,
+  AppCard,
+  HeroStat,
+  ProgressBar,
+  RealityCheckCard,
+  StreakRing,
+  WeekDots,
+} from '@/components/primitives';
 import {
   STUDY_SUBJECT_LABELS,
   type CustomStudySet,
@@ -425,39 +430,124 @@ export function StudentDashboardSection({
     setContentEditorOpen(false);
   };
 
+  /* --- Student v2 hero metrics (read-only, derived from existing hooks) --- */
+  const studyTodayGoal = 2;
+  const last7DotsCompleted = useMemo(() => {
+    const arr: boolean[] = [];
+    const d = new Date(`${todayStr}T12:00:00`);
+    d.setDate(d.getDate() - 6);
+    for (let i = 0; i < 7; i++) {
+      const key = d.toISOString().slice(0, 10);
+      arr.push((sessionsByDate[key]?.sessions ?? 0) > 0);
+      d.setDate(d.getDate() + 1);
+    }
+    return arr;
+  }, [sessionsByDate, todayStr]);
+
+  const heroRealityMessage = studentRealityMessages[0] ?? 'Open the book. Bully is watching.';
+  const heroSeverity: 'savage' | 'warning' | 'chill' =
+    overdueDeadlineCount > 0
+      ? 'savage'
+      : studyStreakDays === 0 && hasStudyHistory
+        ? 'warning'
+        : sessionsToday >= studyTodayGoal
+          ? 'chill'
+          : 'warning';
+
   return (
     <View style={styles.container}>
+      {/* --- Student v2 hero: reality + stats row + start CTA --- */}
+      <View style={studentHeroStyles.heroStack}>
+        <RealityCheckCard
+          title={heroRealityMessage}
+          severity={heroSeverity}
+          mode="student"
+          eyebrow="STUDY REALITY"
+          ctaLabel={showTimer ? 'Begin focus block' : undefined}
+          onPressCta={showTimer ? () => start() : undefined}
+        />
+
+        <AppCard variant="elevated" title="Study rhythm" subtitle="Last 7 days · this week">
+          <View style={studentHeroStyles.statsRow}>
+            <StreakRing
+              value={studyStreakDays}
+              max={7}
+              size={92}
+              thickness={7}
+              sublabel="study streak"
+            />
+            <View style={studentHeroStyles.statsCol}>
+              <HeroStat
+                value={weekSessionCount}
+                label="Sessions /wk"
+                sublabel={`~${estMinutesWeek} min focused`}
+                compact
+              />
+              <HeroStat
+                value={sessionsToday}
+                label="Today"
+                sublabel={
+                  sessionsToday >= studyTodayGoal
+                    ? 'Goal hit. Keep stacking.'
+                    : sessionsToday === 0
+                      ? 'Zero. Fix that.'
+                      : `${studyTodayGoal - sessionsToday} to goal`
+                }
+                compact
+              />
+            </View>
+          </View>
+
+          <ProgressBar
+            value={Math.min(sessionsToday, studyTodayGoal)}
+            max={studyTodayGoal}
+            color={accentColor}
+            label={`Today · ${sessionsToday}/${studyTodayGoal} focus blocks`}
+            showPercent
+            style={studentHeroStyles.heroProgress}
+          />
+
+          <WeekDots
+            completed={last7DotsCompleted}
+            todayIndex={6}
+            accentColor={accentColor}
+            style={studentHeroStyles.heroWeek}
+          />
+        </AppCard>
+      </View>
+
       <View style={styles.quickRow}>
-        <Pressable
+        <AppButton
+          variant="primary"
+          size="lg"
+          fullWidth={false}
+          disabled={!showTimer}
           onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             if (showTimer) start();
           }}
-          disabled={!showTimer}
-          style={({ pressed }) => [
-            styles.quickPrimary,
-            { backgroundColor: accentColor, opacity: !showTimer ? 0.42 : 1 },
-            pressed && showTimer && styles.quickPressed,
-          ]}
+          iconLeft={
+            <MaterialIcons name="play-arrow" size={20} color="#fafafa" />
+          }
+          hapticStrength="medium"
+          style={studentHeroStyles.quickPrimary}
         >
-          <MaterialIcons name="play-arrow" size={20} color="#fafafa" />
-          <Text style={styles.quickPrimaryLabel}>Begin focus block</Text>
-        </Pressable>
-        <Pressable
+          Begin focus block
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          size="lg"
           onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             setSelectedCategory('custom');
             setSelectedMethodId(null);
           }}
-          style={({ pressed }) => [
-            styles.quickSecondary,
-            { borderColor: palette.border, backgroundColor: palette.surfaceElevated },
-            pressed && styles.quickPressed,
-          ]}
+          iconLeft={
+            <MaterialIcons name="tune" size={18} color={accentColor} />
+          }
+          hapticStrength="selection"
+          style={studentHeroStyles.quickSecondary}
         >
-          <MaterialIcons name="tune" size={20} color={accentColor} />
-          <Text style={[styles.quickSecondaryLabel, { color: palette.text }]}>Custom session</Text>
-        </Pressable>
+          Custom session
+        </AppButton>
       </View>
 
       <ScrollView
@@ -652,7 +742,9 @@ export function StudentDashboardSection({
           );
         })}
         {visiblePremade.length + visibleCustom.length === 0 && (
-          <Text style={styles.emptyContentLabel}>No content found. Try another search.</Text>
+          <Text style={styles.emptyContentLabel}>
+            Nothing matches. Studying isn&apos;t finding itself either.
+          </Text>
         )}
 
         {selectedContent && (
@@ -885,7 +977,9 @@ export function StudentDashboardSection({
           </Pressable>
         </View>
         {upcomingDeadlines.length === 0 ? (
-          <Text style={styles.deadlinesEmpty}>No deadlines. Tap Add deadline to plan.</Text>
+          <Text style={styles.deadlinesEmpty}>
+            No deadlines on the board. That assignment isn&apos;t finishing itself.
+          </Text>
         ) : (
           upcomingDeadlines.map((d) => (
             <Pressable
@@ -911,15 +1005,20 @@ export function StudentDashboardSection({
         )}
       </View>
 
-      <View style={{ marginBottom: 16 }}>
-        <FinanceRealityCheckCard
-          messages={studentRealityMessages}
-          accentColor={accentColor}
-          palette={palette}
-          isDark={isDark}
-          kicker="STUDY REALITY"
-        />
-      </View>
+      {studentRealityMessages.length > 1 ? (
+        <View style={{ marginBottom: 16 }}>
+          <RealityCheckCard
+            title={
+              studentRealityMessages[1] ??
+              "Lock in before Canvas humbles you."
+            }
+            message={studentRealityMessages[2]}
+            severity={heroSeverity === 'savage' ? 'savage' : 'warning'}
+            mode="student"
+            eyebrow="MORE REALITY"
+          />
+        </View>
+      ) : null}
 
       <Modal visible={contentEditorOpen} transparent animationType="fade">
         <View style={styles.deadlineModalBackdrop}>
@@ -1075,3 +1174,32 @@ export function StudentDashboardSection({
     </View>
   );
 }
+
+const studentHeroStyles = StyleSheet.create({
+  heroStack: {
+    gap: 12,
+    marginBottom: 4,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  statsCol: {
+    flex: 1,
+    gap: 12,
+  },
+  heroProgress: {
+    marginTop: 16,
+  },
+  heroWeek: {
+    marginTop: 16,
+  },
+  quickPrimary: {
+    flex: 1,
+  },
+  quickSecondary: {
+    flex: 1,
+  },
+});

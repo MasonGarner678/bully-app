@@ -1,9 +1,27 @@
-mobile/node_modules
-mobile/.expo
-.env
+
+# dependencies
+node_modules/
+**/node_modules/
+
+# Expo / React Native
+.expo/
+**/.expo/
+dist/
+build/
+web-build/
+.expo-shared/
+
+# caches
+.cache/
+**/.cache/
+*.log
 .DS_Store
-node_modules
-mobile/node_modules
-mobile/.expo
+
+# env
 .env
-.DS_Store
+.env.*
+!.env.example
+
+# Lovable/browser exports
+*_files/
+*.html

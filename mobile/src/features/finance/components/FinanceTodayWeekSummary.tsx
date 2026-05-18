@@ -1,31 +1,15 @@
+/** TODO: Week-over-week sparkline. */
+import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { theme } from '@/shared/theme/theme';
-import type { PaceLabel } from '@/features/finance/services/financeMetrics';
+import { spacing, typography } from '@/shared/theme/theme';
 
-const { colors, spacing, borderRadius, typography, cardShadow } = theme;
-
-function money(n: number): string {
-  return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-}
-
-function paceTone(label: PaceLabel): string {
-  switch (label) {
-    case 'under control':
-      return colors.success;
-    case 'watch it':
-      return colors.warning;
-    default:
-      return colors.error;
-  }
-}
-
-interface FinanceTodayWeekSummaryProps {
+type Props = {
   spentToday: number;
   spentWeek: number;
   topCategoryLabel: string | null;
-  paceLabel: PaceLabel;
+  paceLabel: string;
   accentColor: string;
-}
+};
 
 export function FinanceTodayWeekSummary({
   spentToday,
@@ -33,67 +17,24 @@ export function FinanceTodayWeekSummary({
   topCategoryLabel,
   paceLabel,
   accentColor,
-}: FinanceTodayWeekSummaryProps) {
-  const tone = paceTone(paceLabel);
+}: Props) {
+  const money = (n: number) =>
+    n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   return (
-    <View style={[styles.card, cardShadow]}>
-      <Text style={[styles.sectionLabel, { color: accentColor }]}>SNAPSHOT</Text>
-      <View style={styles.grid}>
-        <View style={styles.cell}>
-          <Text style={styles.cellLabel}>Today</Text>
-          <Text style={styles.cellValue}>{money(spentToday)}</Text>
-        </View>
-        <View style={styles.cell}>
-          <Text style={styles.cellLabel}>This week</Text>
-          <Text style={styles.cellValue}>{money(spentWeek)}</Text>
-        </View>
-      </View>
-      <View style={styles.row}>
-        <Text style={styles.muted}>Top category (week)</Text>
-        <Text style={styles.strong}>{topCategoryLabel ?? '—'}</Text>
-      </View>
-      <View style={[styles.badge, { borderColor: tone }]}>
-        <Text style={[styles.badgeText, { color: tone }]}>{paceLabel}</Text>
-      </View>
+    <View style={styles.wrap}>
+      <Text style={[styles.line, { color: accentColor }]}>
+        Today {money(spentToday)} · Week {money(spentWeek)}
+      </Text>
+      <Text style={styles.sub}>
+        {topCategoryLabel ? `Top: ${topCategoryLabel} · ` : ''}
+        Pace: {paceLabel}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.md,
-  },
-  sectionLabel: { ...typography.label },
-  grid: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  cell: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-  },
-  cellLabel: { ...typography.caption, color: colors.textMuted, marginBottom: 4 },
-  cellValue: { ...typography.h3, color: colors.text },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  muted: { ...typography.caption, color: colors.textSecondary },
-  strong: { ...typography.bodyStrong, color: colors.text },
-  badge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-  },
-  badgeText: { ...typography.captionStrong, textTransform: 'capitalize' },
+  wrap: { gap: 4, marginTop: spacing.sm },
+  line: { ...typography.bodyStrong },
+  sub: { ...typography.caption, color: '#71717a' },
 });

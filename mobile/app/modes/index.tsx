@@ -7,6 +7,7 @@ import { theme } from '@/shared/theme/theme';
 import { MODES } from '@/shared/data/modes';
 import type { ModeId } from '@/shared/data/modes';
 import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
 import { checkSubscription } from '@/features/plus/services/plusService';
 import { trackEvent } from '@/shared/services/analytics';
 
@@ -25,6 +26,7 @@ const ICON_MAP: Record<string, React.ComponentProps<typeof MaterialIcons>['name'
 export default function ModeSelectScreen() {
   const router = useRouter();
   const { palette } = useAppearance();
+  const { setSelectedModeId } = useStoredPreferences();
 
   const handleSelect = async (id: ModeId) => {
     await trackEvent('mode_select_tap', { modeId: id });
@@ -32,11 +34,17 @@ export default function ModeSelectScreen() {
       const sub = await checkSubscription();
       if (!sub.isPlus) {
         await trackEvent('mode_select_plus_gate', { modeId: id });
-        router.push('/plus?trigger=modes');
+        router.push('/plus?trigger=modes' as never);
         return;
       }
     }
-    router.push(`/modes/${id}`);
+    await setSelectedModeId(id);
+    // Home dashboard is mode-aware — return there instead of a missing detail route.
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
   };
 
   return (

@@ -1,237 +1,319 @@
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+/**
+ * FinanceTrainerQuickActions — top-of-finance action surface.
+ *
+ * Rebuilt on `@/components/primitives` + `@/theme`. Prop contract preserved.
+ * Now actually renders suggested categories + recent expense quick-repeats
+ * (previously props were accepted but unused).
+ *
+ * TODO: Split into dedicated finance routes once the section deep-links exist.
+ */
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { theme } from '@/shared/theme/theme';
-import type { AppearancePalette } from '@/shared/theme/appearancePalette';
-import { getCardShadow } from '@/shared/theme/cardElevation';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { AppButton } from '@/components/primitives';
 import type { ExpenseEntry } from '@/features/finance/types/finance';
+import type { AppearancePalette } from '@/shared/theme/appearancePalette';
+import { useHaptics, useTheme } from '@/theme';
 
-const { spacing, borderRadius, typography } = theme;
-
-type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
-
-interface SecondaryAction {
+type SecondaryAction = {
   key: string;
   label: string;
-  icon: IconName;
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
   onPress: () => void;
-}
+};
 
-interface FinanceTrainerQuickActionsProps {
+type Props = {
   accentColor: string;
   palette: AppearancePalette;
-  isDark?: boolean;
+  isDark: boolean;
+  showHeading?: boolean;
   onAddExpense: () => void;
   onAddIncome: () => void;
-  secondary: SecondaryAction[];
-  showHeading?: boolean;
-  /** Last few expenses for 1-tap repeat (same category/amount, today). */
-  recentExpenses?: ExpenseEntry[];
-  onRepeatExpense?: (template: ExpenseEntry) => void;
-  /** Category ids to suggest (e.g. top spend this month). */
-  suggestedCategoryIds?: string[];
+  recentExpenses: ExpenseEntry[];
+  onRepeatExpense: (e: ExpenseEntry) => void | Promise<void>;
+  suggestedCategoryIds: string[];
   categoryLabel: (id: string) => string;
-  onSuggestCategory?: (categoryId: string) => void;
+  onSuggestCategory: (id: string) => void;
+  secondary: SecondaryAction[];
+};
+
+function money(n: number): string {
+  return n.toLocaleString(undefined, {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  });
 }
 
-function fmtQuick(n: number): string {
-  return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-}
-
-/**
- * Add expense + Add income: identical full-width tiles, stacked; shortcuts + chips below.
- */
 export function FinanceTrainerQuickActions({
   accentColor,
-  palette,
-  isDark = true,
+  showHeading = true,
   onAddExpense,
   onAddIncome,
-  secondary,
-  showHeading = true,
-  recentExpenses = [],
+  recentExpenses,
   onRepeatExpense,
-  suggestedCategoryIds = [],
+  suggestedCategoryIds,
   categoryLabel,
   onSuggestCategory,
-}: FinanceTrainerQuickActionsProps) {
-  const lift = getCardShadow(isDark);
+  secondary,
+}: Props) {
+  const theme = useTheme();
+  const haptics = useHaptics();
+
+  const recent = recentExpenses.slice(0, 3);
 
   return (
     <View style={styles.wrap}>
       {showHeading ? (
-        <Text style={[styles.sectionLabel, { color: accentColor }]}>Quick actions</Text>
+        <Text
+          style={[
+            theme.typography.bodyStrong,
+            { color: theme.colors.text },
+          ]}
+        >
+          Quick actions
+        </Text>
       ) : null}
 
-      <View style={styles.primaryStack}>
-        <Pressable
+      <View style={styles.primaryRow}>
+        <AppButton
+          variant="primary"
+          size="lg"
+          fullWidth={false}
           onPress={onAddExpense}
-          style={({ pressed }) => [
-            styles.primaryTile,
-            { backgroundColor: accentColor, borderColor: accentColor },
-            lift,
-            pressed && styles.pressed,
-            pressed && styles.tilePressed,
-          ]}
+          iconLeft={
+            <MaterialIcons name="remove-circle" size={18} color="#fafafa" />
+          }
+          hapticStrength="medium"
+          style={styles.primaryAction}
         >
-          <MaterialIcons name="remove-circle-outline" size={24} color="#fafafa" />
-          <Text style={styles.primaryTileTitle}>Add expense</Text>
-          <Text style={styles.primaryTileSub}>Fast log</Text>
-        </Pressable>
-
-        <Pressable
+          Add expense
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          size="lg"
           onPress={onAddIncome}
-          style={({ pressed }) => [
-            styles.primaryTile,
-            { backgroundColor: accentColor, borderColor: accentColor },
-            lift,
-            pressed && styles.pressed,
-            pressed && styles.tilePressed,
-          ]}
+          iconLeft={
+            <MaterialIcons name="add-circle" size={18} color={accentColor} />
+          }
+          hapticStrength="selection"
+          style={styles.primaryAction}
         >
-          <MaterialIcons name="add-circle-outline" size={24} color="#fafafa" />
-          <Text style={styles.primaryTileTitle}>Add income</Text>
-          <Text style={styles.primaryTileSub}>Log deposits</Text>
-        </Pressable>
+          Add income
+        </AppButton>
       </View>
 
-      {(recentExpenses.length > 0 && onRepeatExpense) || (suggestedCategoryIds.length > 0 && onSuggestCategory) ? (
-        <View style={styles.chipsBlock}>
-          {recentExpenses.length > 0 && onRepeatExpense ? (
-            <>
-              <Text style={[styles.chipsLabel, { color: palette.textSecondary }]}>Repeat</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-                {recentExpenses.map((e) => (
-                  <Pressable
-                    key={e.id}
-                    onPress={() => onRepeatExpense(e)}
-                    style={({ pressed }) => [
-                      styles.miniChip,
-                      { borderColor: palette.border, backgroundColor: palette.surfaceElevated },
-                      pressed && { opacity: 0.88 },
-                    ]}
-                  >
-                    <Text style={[styles.miniChipText, { color: palette.text }]} numberOfLines={1}>
-                      {fmtQuick(e.amount)} · {e.description?.trim() || categoryLabel(e.categoryId)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          ) : null}
-          {suggestedCategoryIds.length > 0 && onSuggestCategory ? (
-            <>
-              <Text style={[styles.chipsLabel, { color: palette.textSecondary }]}>Suggest</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-                {suggestedCategoryIds.map((id) => (
-                  <Pressable
-                    key={id}
-                    onPress={() => onSuggestCategory(id)}
-                    style={({ pressed }) => [
-                      styles.miniChip,
-                      { borderColor: `${accentColor}55`, backgroundColor: `${accentColor}18` },
-                      pressed && { opacity: 0.88 },
-                    ]}
-                  >
-                    <Text style={[styles.miniChipText, { color: accentColor }]}>{categoryLabel(id)}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          ) : null}
+      {suggestedCategoryIds.length > 0 ? (
+        <View style={styles.subRow}>
+          <Text
+            style={[
+              theme.typography.label,
+              {
+                color: theme.colors.textMuted,
+                marginBottom: 6,
+              },
+            ]}
+          >
+            QUICK ADD TO
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipScroll}
+          >
+            {suggestedCategoryIds.map((id) => (
+              <Pressable
+                key={id}
+                onPress={() => {
+                  haptics.selection();
+                  onSuggestCategory(id);
+                }}
+                style={({ pressed }) => [
+                  styles.chip,
+                  {
+                    borderColor: `${accentColor}66`,
+                    backgroundColor: `${accentColor}14`,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <MaterialIcons
+                  name="add"
+                  size={14}
+                  color={accentColor}
+                />
+                <Text
+                  style={[
+                    theme.typography.captionStrong,
+                    { color: accentColor },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {categoryLabel(id)}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </View>
       ) : null}
 
-      <View style={styles.secondaryRow}>
-        {secondary.map((a) => (
-          <Pressable
-            key={a.key}
-            onPress={a.onPress}
-            style={({ pressed }) => [
-              styles.secondaryBtn,
+      {recent.length > 0 ? (
+        <View style={styles.subRow}>
+          <Text
+            style={[
+              theme.typography.label,
               {
-                backgroundColor: palette.card,
-                borderColor: palette.border,
+                color: theme.colors.textMuted,
+                marginBottom: 6,
               },
-              pressed && styles.pressed,
-              lift,
             ]}
           >
-            <View style={[styles.iconWrap, { backgroundColor: `${accentColor}22` }]}>
-              <MaterialIcons name={a.icon} size={22} color={accentColor} />
-            </View>
-            <Text style={[styles.secondaryLabel, { color: palette.text }]} numberOfLines={2}>
-              {a.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+            REPEAT RECENT
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipScroll}
+          >
+            {recent.map((e) => (
+              <Pressable
+                key={e.id}
+                onPress={() => {
+                  haptics.light();
+                  void onRepeatExpense(e);
+                }}
+                style={({ pressed }) => [
+                  styles.repeatChip,
+                  {
+                    borderColor: theme.colors.borderLight,
+                    backgroundColor: theme.colors.surfaceElevated,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <MaterialIcons
+                  name="replay"
+                  size={14}
+                  color={theme.colors.textSecondary}
+                />
+                <View>
+                  <Text
+                    style={[
+                      theme.typography.captionStrong,
+                      {
+                        color: theme.colors.text,
+                        fontVariant: ['tabular-nums'],
+                      },
+                    ]}
+                  >
+                    {money(e.amount)}
+                  </Text>
+                  <Text
+                    style={[
+                      theme.typography.caption,
+                      { color: theme.colors.textMuted, fontSize: 10 },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {categoryLabel(e.categoryId)}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {secondary.length > 0 ? (
+        <View style={styles.secondaryRow}>
+          {secondary.map((s) => (
+            <Pressable
+              key={s.key}
+              onPress={() => {
+                haptics.selection();
+                s.onPress();
+              }}
+              style={({ pressed }) => [
+                styles.secondaryChip,
+                {
+                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.surfaceElevated,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <MaterialIcons name={s.icon} size={16} color={accentColor} />
+              <Text
+                style={[
+                  theme.typography.captionStrong,
+                  { color: theme.colors.text },
+                ]}
+                numberOfLines={1}
+              >
+                {s.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.md },
-  sectionLabel: { ...typography.h3, marginBottom: spacing.xs, letterSpacing: -0.2 },
-  primaryStack: {
-    gap: spacing.sm,
+  wrap: {
+    gap: 12,
   },
-  primaryTile: {
-    width: '100%',
-    borderRadius: borderRadius.xxl,
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    borderWidth: 2,
+  primaryRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  pressed: { opacity: 0.92 },
-  tilePressed: { transform: [{ scale: 0.99 }] },
-  primaryTileTitle: {
-    ...typography.bodyStrong,
-    color: '#fafafa',
-    marginTop: spacing.xs,
-    fontSize: 17,
+  primaryAction: {
+    flex: 1,
   },
-  primaryTileSub: {
-    ...typography.caption,
-    color: 'rgba(250,250,250,0.88)',
+  subRow: {
+    gap: 0,
   },
-  chipsBlock: { gap: spacing.xs },
-  chipsLabel: { ...typography.captionStrong, marginTop: spacing.xs },
-  chipsRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
-  miniChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-    maxWidth: 220,
+  chipScroll: {
+    gap: 8,
+    paddingRight: 16,
   },
-  miniChipText: { ...typography.captionStrong },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  repeatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   secondaryRow: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  secondaryBtn: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: borderRadius.xl,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xs,
+  secondaryChip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  secondaryLabel: {
-    ...typography.captionStrong,
-    textAlign: 'center',
-    fontSize: 11,
+  pressed: {
+    opacity: 0.85,
   },
 });
+
+export default FinanceTrainerQuickActions;

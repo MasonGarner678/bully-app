@@ -1,66 +1,169 @@
-import React, { useCallback, useState } from 'react';
-import {
-  ScrollView,
-  View,
-  Text,
-  StyleSheet,
-  ActivityIndicator,
-  Switch,
-  Platform,
-  Pressable,
-  Modal,
-  TextInput,
-  Alert,
-  KeyboardAvoidingView,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+/**
+ * Profile tab — identity, focus mode, intensity, notifications, achievements,
+ * accountability, Plus teaser, account/data actions.
+ *
+ * Rebuilt on `@/components/primitives` + `@/theme`. All existing handlers,
+ * services (`@/shared/services/storage`, `notificationService`), Plus, modes
+ * and routes are preserved.
+ */
+
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { LinearGradient } from 'expo-linear-gradient';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { theme } from '@/shared/theme/theme';
-import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
-import { getModeById, type ModeId } from '@/shared/data/modes';
-import { useAppearance } from '@/shared/contexts/AppearanceContext';
-import { getCardShadow } from '@/shared/theme/cardElevation';
-import { useProfileAggregate } from '@/features/profile/hooks/useProfileAggregate';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
-  getNotificationsEnabled,
-  setNotificationsEnabled,
-  getNotificationPrefs,
-  patchNotificationPrefs,
-  type NotificationPrefs,
-  type BullyIntensity,
-  getProfileDisplayName,
-  setProfileDisplayName,
-  getProfileUsername,
-  setProfileUsername,
-  getProfileAvatarUri,
-  setProfileAvatarUri,
-  getAccountabilityWakeTime,
-  setAccountabilityWakeTime,
-  getAccountabilityCheckInTime,
-  setAccountabilityCheckInTime,
-  getAccountabilityReminderTime,
-  setAccountabilityReminderTime,
-  setOnboardingDone,
-  clearAllLocalAppData,
-} from '@/shared/services/storage';
-import {
-  requestNotificationPermissions,
-  refreshNotificationSchedule,
-} from '@/shared/services/notificationService';
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 
-const { spacing, typography, borderRadius } = theme;
+import {
+  AppButton,
+  AppCard,
+  HeroStat,
+  ProgressBar,
+  StreakRing,
+} from '@/components/primitives';
+import { useAchievementsList } from '@/features/achievements/hooks/useAchievementsList';
+import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
+import { useProfileAggregate } from '@/features/profile/hooks/useProfileAggregate';
+import { useAppearance } from '@/shared/contexts/AppearanceContext';
+import { getModeById, type ModeId } from '@/shared/data/modes';
+import {
+  refreshNotificationSchedule,
+  requestNotificationPermissions,
+} from '@/shared/services/notificationService';
+import {
+  clearAllLocalAppData,
+  getAccountabilityCheckInTime,
+  getAccountabilityReminderTime,
+  getAccountabilityWakeTime,
+  getNotificationPrefs,
+  getNotificationsEnabled,
+  getProfileAvatarUri,
+  getProfileDisplayName,
+  getProfileUsername,
+  patchNotificationPrefs,
+  setAccountabilityCheckInTime,
+  setAccountabilityReminderTime,
+  setAccountabilityWakeTime,
+  setNotificationsEnabled,
+  setOnboardingDone,
+  setProfileAvatarUri,
+  setProfileDisplayName,
+  setProfileUsername,
+  type BullyIntensity,
+  type NotificationPrefs,
+} from '@/shared/services/storage';
+import { useTheme } from '@/theme';
 
 const FOCUS_MODES: ModeId[] = ['gym', 'school', 'money'];
 
-const INTENSITY_META: { id: BullyIntensity; label: string; description: string }[] = [
-  { id: 'light', label: 'Light', description: 'More supportive. Same standards, softer delivery.' },
-  { id: 'medium', label: 'Medium', description: 'Balanced pressure — sharp but fair.' },
-  { id: 'ruthless', label: 'Ruthless', description: 'Harshest tone. Zero fluff.' },
+const INTENSITY_META: {
+  id: BullyIntensity;
+  label: string;
+  description: string;
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
+}[] = [
+  {
+    id: 'light',
+    label: 'Light',
+    description: 'More supportive. Same standards, softer delivery.',
+    icon: 'sentiment-satisfied',
+  },
+  {
+    id: 'medium',
+    label: 'Medium',
+    description: 'Balanced pressure — sharp but fair.',
+    icon: 'bolt',
+  },
+  {
+    id: 'ruthless',
+    label: 'Ruthless',
+    description: 'Harshest tone. Zero fluff.',
+    icon: 'local-fire-department',
+  },
+];
+
+const NOTIF_GROUPS: {
+  group: 'core' | 'mode';
+  title: string;
+  subtitle: string;
+  rows: {
+    key: keyof NotificationPrefs;
+    label: string;
+    hint: string;
+    icon: React.ComponentProps<typeof MaterialIcons>['name'];
+  }[];
+}[] = [
+  {
+    group: 'core',
+    title: 'Daily pressure',
+    subtitle: 'Core nudges that keep you honest.',
+    rows: [
+      {
+        key: 'morning',
+        label: 'Morning reminder',
+        hint: 'Don\u2019t drift into the day.',
+        icon: 'wb-sunny',
+      },
+      {
+        key: 'random',
+        label: 'Random check-in',
+        hint: 'One surprise nudge, daily.',
+        icon: 'shuffle',
+      },
+      {
+        key: 'streakWarning',
+        label: 'Streak warning',
+        hint: 'Catch the streak before you drop it.',
+        icon: 'local-fire-department',
+      },
+      {
+        key: 'missedDay',
+        label: 'Missed-day reminder',
+        hint: 'Midday + evening accountability.',
+        icon: 'event-busy',
+      },
+    ],
+  },
+  {
+    group: 'mode',
+    title: 'Mode-specific',
+    subtitle: 'Targeted heat for each lane.',
+    rows: [
+      {
+        key: 'finance',
+        label: 'Finance alerts',
+        hint: 'Budget / overspend signals.',
+        icon: 'attach-money',
+      },
+      {
+        key: 'study',
+        label: 'Study nudges',
+        hint: 'Afternoon study block reminder.',
+        icon: 'menu-book',
+      },
+      {
+        key: 'gym',
+        label: 'Gym nudges',
+        hint: 'When a session is abandoned.',
+        icon: 'fitness-center',
+      },
+    ],
+  },
 ];
 
 function normalizeTimeInput(raw: string): string | null {
@@ -72,35 +175,10 @@ function normalizeTimeInput(raw: string): string | null {
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 }
 
-function SectionCard({
-  children,
-  palette,
-  isDark,
-  style,
-}: {
-  children: React.ReactNode;
-  palette: ReturnType<typeof useAppearance>['palette'];
-  isDark: boolean;
-  style?: object;
-}) {
-  const lift = getCardShadow(isDark);
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: palette.card, borderColor: palette.border },
-        lift,
-        style,
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-
 export default function ProfileScreen() {
   const router = useRouter();
-  const { palette, isDark, mode: themeMode, setMode } = useAppearance();
+  const theme = useTheme();
+  const { palette, mode: themeMode, setMode } = useAppearance();
   const {
     selectedModeId,
     bullyIntensity,
@@ -109,6 +187,7 @@ export default function ProfileScreen() {
     isLoading: prefsLoading,
   } = useStoredPreferences();
   const { data: stats, loading: statsLoading } = useProfileAggregate();
+  const { unlockedCount, totalCount, items: achItems } = useAchievementsList();
 
   const [displayName, setDisplayNameState] = useState('');
   const [username, setUsernameState] = useState('');
@@ -143,7 +222,10 @@ export default function ProfileScreen() {
   }, []);
 
   const loadNotifs = useCallback(async () => {
-    const [en, prefs] = await Promise.all([getNotificationsEnabled(), getNotificationPrefs()]);
+    const [en, prefs] = await Promise.all([
+      getNotificationsEnabled(),
+      getNotificationPrefs(),
+    ]);
     setNotifEnabled(en);
     setNotifPrefs(prefs);
   }, []);
@@ -258,106 +340,265 @@ export default function ProfileScreen() {
     (username ? username.slice(0, 2).toUpperCase() : 'YOU');
 
   const currentMode = getModeById(selectedModeId);
-  const accent = currentMode?.primaryColor ?? currentMode?.color ?? palette.tabActive;
+  const accent = theme.colors.accent;
 
   if (prefsLoading) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
+      <SafeAreaView
+        style={[styles.safe, { backgroundColor: theme.colors.background }]}
+        edges={['top']}
+      >
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={palette.tabActive} />
-          <Text style={[styles.loadingText, { color: palette.textMuted }]}>Loading…</Text>
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+          <Text
+            style={[
+              theme.typography.body,
+              { color: theme.colors.textMuted },
+            ]}
+          >
+            Loading…
+          </Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  const nextLockedAch = achItems.find((a) => !a.unlocked);
+  const profileIncomplete = !displayName.trim() && !username.trim() && !avatarUri;
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: theme.colors.background }]}
+      edges={['top']}
+    >
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.heroRow}>
-          <Pressable onPress={pickAvatar} style={[styles.avatarWrap, { borderColor: accent }]}>
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImg} contentFit="cover" />
-            ) : (
-              <View style={[styles.avatarFallback, { backgroundColor: palette.surface }]}>
-                <Text style={[styles.avatarInitials, { color: accent }]}>{initials}</Text>
+        {/* === Identity hero =================================================== */}
+        <AppCard variant="elevated" style={styles.heroCard}>
+          <View style={styles.heroRow}>
+            <Pressable
+              onPress={pickAvatar}
+              style={[styles.avatarWrap, { borderColor: accent }]}
+              accessibilityLabel="Change profile photo"
+              accessibilityRole="button"
+            >
+              {avatarUri ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.avatarImg}
+                  contentFit="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.avatarFallback,
+                    { backgroundColor: theme.colors.surfaceElevated },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      theme.typography.h1,
+                      { color: accent, fontSize: 26 },
+                    ]}
+                  >
+                    {initials}
+                  </Text>
+                </View>
+              )}
+              <View
+                style={[
+                  styles.avatarBadge,
+                  { backgroundColor: accent },
+                ]}
+              >
+                <MaterialIcons
+                  name="photo-camera"
+                  size={14}
+                  color={theme.colors.background}
+                />
               </View>
-            )}
-            <View style={[styles.avatarBadge, { backgroundColor: palette.tabActive }]}>
-              <MaterialIcons name="photo-camera" size={14} color={palette.background} />
-            </View>
-          </Pressable>
-          <View style={styles.heroText}>
-            <Text style={[styles.displayName, { color: palette.text }]}>
-              {displayName.trim() || 'Your name'}
-            </Text>
-            {username.trim() ? (
-              <Text style={[styles.username, { color: palette.textSecondary }]}>@{username.trim()}</Text>
-            ) : null}
-            <Text style={[styles.tagline, { color: palette.textMuted }]}>Your setup. Your standards.</Text>
-            <Pressable onPress={openEdit} hitSlop={8} style={styles.editLink}>
-              <Text style={[styles.editLinkText, { color: palette.tabActive }]}>Edit profile</Text>
-              <MaterialIcons name="chevron-right" size={18} color={palette.tabActive} />
             </Pressable>
-          </View>
-        </View>
 
-        {!statsLoading && stats ? (
-          <SectionCard palette={palette} isDark={isDark}>
-            <Text style={[styles.cardTitle, { color: palette.textMuted }]}>TODAY&apos;S SNAPSHOT</Text>
-            <View style={styles.statRow}>
-              <View style={[styles.statPill, { backgroundColor: palette.surface }]}>
-                <Text style={[styles.statValue, { color: palette.text }]}>{stats.disciplineScore}</Text>
-                <Text style={[styles.statLabel, { color: palette.textSecondary }]} numberOfLines={1}>
-                  Discipline
+            <View style={styles.heroText}>
+              <Text
+                style={[
+                  theme.typography.h1,
+                  { color: theme.colors.text, fontSize: 22 },
+                ]}
+                numberOfLines={1}
+              >
+                {displayName.trim() || 'Your name'}
+              </Text>
+              {username.trim() ? (
+                <Text
+                  style={[
+                    theme.typography.body,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  @{username.trim()}
                 </Text>
-                <Text style={[styles.statMicro, { color: palette.textMuted }]} numberOfLines={1}>
-                  {stats.disciplineLabel}
-                </Text>
-              </View>
-              <View style={[styles.statPill, { backgroundColor: palette.surface }]}>
-                <Text style={[styles.statValue, { color: palette.text }]}>
-                  {stats.streakCurrent}
-                  <Text style={[styles.statSub, { color: palette.textMuted }]}> / {stats.streakLongest}</Text>
-                </Text>
-                <Text style={[styles.statLabel, { color: palette.textSecondary }]}>Streak</Text>
-                <Text style={[styles.statMicro, { color: palette.textMuted }]}>current · best</Text>
-              </View>
-              <View style={[styles.statPill, { backgroundColor: palette.surface }]}>
-                <Text style={[styles.statValue, { color: palette.text }]}>{stats.totalTasks}</Text>
-                <Text style={[styles.statLabel, { color: palette.textSecondary }]}>Tasks</Text>
-                <Text style={[styles.statMicro, { color: palette.textMuted }]}>all time</Text>
-              </View>
-            </View>
-            <View style={[styles.achRow, { borderTopColor: palette.border }]}>
-              <MaterialIcons name="emoji-events" size={20} color={palette.tabActive} />
-              <Text style={[styles.achText, { color: palette.textSecondary }]}>
-                {stats.stickersUnlocked}/{stats.stickersTotal} stickers · {stats.trophiesUnlocked}/
-                {stats.trophiesTotal} trophies
+              ) : null}
+              <Text
+                style={[
+                  theme.typography.caption,
+                  { color: theme.colors.textMuted, marginTop: 4 },
+                ]}
+              >
+                {profileIncomplete
+                  ? 'Profile looking unfinished. Fix the brand.'
+                  : 'Your setup. Your standards.'}
               </Text>
             </View>
-          </SectionCard>
-        ) : (
-          <View style={styles.statsLoading}>
-            <ActivityIndicator color={palette.tabActive} />
           </View>
+
+          <View style={styles.heroActions}>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              onPress={openEdit}
+              iconLeft={
+                <MaterialIcons
+                  name="edit"
+                  size={16}
+                  color={theme.colors.text}
+                />
+              }
+            >
+              Edit profile
+            </AppButton>
+            {currentMode ? (
+              <View
+                style={[
+                  styles.modeChipMini,
+                  {
+                    backgroundColor: `${accent}1f`,
+                    borderColor: `${accent}55`,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.modeChipDot,
+                    {
+                      backgroundColor:
+                        currentMode.primaryColor ?? currentMode.color,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    theme.typography.captionStrong,
+                    { color: theme.colors.text },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {currentMode.title}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </AppCard>
+
+        {/* === Today snapshot =================================================== */}
+        {statsLoading || !stats ? (
+          <View style={styles.statsLoading}>
+            <ActivityIndicator color={theme.colors.accent} />
+          </View>
+        ) : (
+          <AppCard
+            variant="elevated"
+            title="Today's snapshot"
+            subtitle={stats.disciplineLabel}
+            rightSlot={
+              <MaterialIcons
+                name="insights"
+                size={20}
+                color={theme.colors.accent}
+              />
+            }
+          >
+            <View style={styles.snapshotRow}>
+              <StreakRing
+                value={stats.streakCurrent}
+                max={Math.max(stats.streakLongest, 7)}
+                size={104}
+                label={String(stats.streakCurrent)}
+                sublabel={
+                  stats.streakLongest > 0
+                    ? `best ${stats.streakLongest}`
+                    : 'no streak flex yet'
+                }
+              />
+              <View style={styles.snapshotColumn}>
+                <HeroStat
+                  value={stats.disciplineScore}
+                  label="DISCIPLINE"
+                  sublabel={stats.disciplineLabel}
+                  compact
+                />
+                <HeroStat
+                  value={stats.totalTasks}
+                  label="TASKS LOGGED"
+                  sublabel="all time"
+                  compact
+                />
+              </View>
+            </View>
+            {stats.streakCurrent === 0 ? (
+              <Text
+                style={[
+                  theme.typography.caption,
+                  {
+                    color: theme.colors.textMuted,
+                    marginTop: 12,
+                    fontStyle: 'italic',
+                  },
+                ]}
+              >
+                No streak flex yet. Earn one.
+              </Text>
+            ) : null}
+          </AppCard>
         )}
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>FOCUS MODE</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          <Text style={[styles.modeHeadline, { color: palette.text }]}>{currentMode?.title ?? selectedModeId}</Text>
-          <Text style={[styles.modeDesc, { color: palette.textSecondary }]}>
+        {/* === Focus mode ===================================================== */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          FOCUS MODE
+        </Text>
+        <AppCard variant="elevated">
+          <Text
+            style={[
+              theme.typography.h3,
+              { color: theme.colors.text, marginBottom: 4 },
+            ]}
+          >
+            {currentMode?.title ?? selectedModeId}
+          </Text>
+          <Text
+            style={[
+              theme.typography.body,
+              { color: theme.colors.textSecondary, marginBottom: 14 },
+            ]}
+          >
             {currentMode?.description ?? 'Pick where you want pressure applied.'}
           </Text>
           <View style={styles.modeChips}>
             {FOCUS_MODES.map((id) => {
               const m = getModeById(id)!;
               const sel = selectedModeId === id;
+              const dotColor = m.primaryColor ?? m.color;
               return (
                 <Pressable
                   key={id}
@@ -365,43 +606,176 @@ export default function ProfileScreen() {
                   style={[
                     styles.modeChip,
                     {
-                      borderColor: sel ? m.primaryColor ?? m.color : palette.border,
-                      backgroundColor: sel ? palette.surface : 'transparent',
+                      borderColor: sel ? dotColor : theme.colors.border,
+                      backgroundColor: sel
+                        ? `${dotColor}14`
+                        : 'transparent',
                     },
                   ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: sel }}
                 >
-                  <View style={[styles.modeDot, { backgroundColor: m.primaryColor ?? m.color }]} />
-                  <Text style={[styles.modeChipLabel, { color: sel ? palette.text : palette.textSecondary }]}>
+                  <View
+                    style={[styles.modeDot, { backgroundColor: dotColor }]}
+                  />
+                  <Text
+                    style={[
+                      theme.typography.bodyStrong,
+                      {
+                        color: sel ? theme.colors.text : theme.colors.textSecondary,
+                        fontSize: 14,
+                      },
+                    ]}
+                  >
                     {m.title}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          <Pressable
+          <AppButton
+            variant="ghost"
+            size="md"
             onPress={() => router.push('/modes')}
-            style={[styles.moreModes, { borderColor: palette.borderLight }]}
+            iconRight={
+              <MaterialIcons
+                name="arrow-forward"
+                size={16}
+                color={theme.colors.accent}
+              />
+            }
+            style={styles.modeMoreBtn}
           >
-            <Text style={[styles.moreModesText, { color: palette.tabActive }]}>All modes & details</Text>
-            <MaterialIcons name="arrow-forward" size={18} color={palette.tabActive} />
-          </Pressable>
-        </SectionCard>
+            All modes &amp; details
+          </AppButton>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>CREW</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          <Pressable
-            onPress={() => router.push('/group' as never)}
-            style={[styles.moreModes, { borderColor: palette.borderLight }]}
-          >
-            <MaterialIcons name="groups" size={20} color={palette.tabActive} />
-            <Text style={[styles.moreModesText, { color: palette.tabActive }]}>Groups & challenges</Text>
-            <MaterialIcons name="arrow-forward" size={18} color={palette.tabActive} />
-          </Pressable>
-        </SectionCard>
+        {/* === Achievements teaser ============================================ */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          ACHIEVEMENTS
+        </Text>
+        <AppCard
+          variant="elevated"
+          onPress={() => router.push('/achievements' as never)}
+          rightSlot={
+            <MaterialIcons
+              name="chevron-right"
+              size={24}
+              color={theme.colors.textMuted}
+            />
+          }
+        >
+          <View style={styles.achHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  theme.typography.h3,
+                  { color: theme.colors.text },
+                ]}
+              >
+                {unlockedCount === 0
+                  ? 'No badges yet. You gotta do something first.'
+                  : `${unlockedCount}/${totalCount} unlocked`}
+              </Text>
+              {nextLockedAch ? (
+                <Text
+                  style={[
+                    theme.typography.caption,
+                    { color: theme.colors.accent, marginTop: 4 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {`Next: ${nextLockedAch.title} \u00b7 ${nextLockedAch.current}/${nextLockedAch.target}`}
+                </Text>
+              ) : unlockedCount === totalCount && totalCount > 0 ? (
+                <Text
+                  style={[
+                    theme.typography.caption,
+                    { color: theme.colors.success, marginTop: 4 },
+                  ]}
+                >
+                  Collection cleared. New ones coming.
+                </Text>
+              ) : null}
+            </View>
+            <MaterialIcons
+              name="emoji-events"
+              size={28}
+              color={theme.colors.accent}
+            />
+          </View>
+          <View style={styles.achProgress}>
+            <ProgressBar
+              value={unlockedCount}
+              max={Math.max(totalCount, 1)}
+              animated
+              height={6}
+            />
+          </View>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>BULLY INTENSITY</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          {INTENSITY_META.map((opt) => {
+        {/* === Crew =========================================================== */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          CREW
+        </Text>
+        <AppCard
+          variant="default"
+          onPress={() => router.push('/group' as never)}
+          rightSlot={
+            <MaterialIcons
+              name="chevron-right"
+              size={22}
+              color={theme.colors.textMuted}
+            />
+          }
+        >
+          <View style={styles.crewRow}>
+            <MaterialIcons name="groups" size={22} color={theme.colors.accent} />
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  theme.typography.bodyStrong,
+                  { color: theme.colors.text },
+                ]}
+              >
+                Groups &amp; challenges
+              </Text>
+              <Text
+                style={[
+                  theme.typography.caption,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Drag a friend into the discipline.
+              </Text>
+            </View>
+          </View>
+        </AppCard>
+
+        {/* === Bully intensity =============================================== */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          BULLY INTENSITY
+        </Text>
+        <AppCard variant="elevated">
+          {INTENSITY_META.map((opt, idx) => {
             const sel = bullyIntensity === opt.id;
             return (
               <Pressable
@@ -409,27 +783,88 @@ export default function ProfileScreen() {
                 onPress={() => void setBullyIntensity(opt.id)}
                 style={[
                   styles.intensityRow,
+                  idx === 0 && { marginTop: 0 },
                   {
-                    borderColor: sel ? palette.tabActive : palette.border,
-                    backgroundColor: sel ? palette.surface : 'transparent',
+                    borderColor: sel ? accent : theme.colors.border,
+                    backgroundColor: sel
+                      ? `${accent}10`
+                      : 'transparent',
                   },
                 ]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: sel }}
               >
-                <View style={[styles.intensityRadio, { borderColor: sel ? palette.tabActive : palette.border }]}>
-                  {sel ? <View style={[styles.intensityRadioFill, { backgroundColor: palette.tabActive }]} /> : null}
+                <View
+                  style={[
+                    styles.intensityIcon,
+                    {
+                      backgroundColor: sel
+                        ? `${accent}26`
+                        : theme.colors.surfaceElevated,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={opt.icon}
+                    size={20}
+                    color={sel ? accent : theme.colors.textMuted}
+                  />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.intensityLabel, { color: palette.text }]}>{opt.label}</Text>
-                  <Text style={[styles.intensityDesc, { color: palette.textSecondary }]}>{opt.description}</Text>
+                  <Text
+                    style={[
+                      theme.typography.bodyStrong,
+                      { color: theme.colors.text },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                  <Text
+                    style={[
+                      theme.typography.caption,
+                      { color: theme.colors.textSecondary, marginTop: 2 },
+                    ]}
+                  >
+                    {opt.description}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.intensityRadio,
+                    { borderColor: sel ? accent : theme.colors.border },
+                  ]}
+                >
+                  {sel ? (
+                    <View
+                      style={[
+                        styles.intensityRadioFill,
+                        { backgroundColor: accent },
+                      ]}
+                    />
+                  ) : null}
                 </View>
               </Pressable>
             );
           })}
-        </SectionCard>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>APPEARANCE</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          <Text style={[styles.cardBody, { color: palette.textSecondary }]}>
+        {/* === Appearance ===================================================== */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          APPEARANCE
+        </Text>
+        <AppCard variant="elevated">
+          <Text
+            style={[
+              theme.typography.caption,
+              { color: theme.colors.textSecondary, marginBottom: 10 },
+            ]}
+          >
             Matches your home header toggle — same saved setting.
           </Text>
           <View style={styles.themeToggle}>
@@ -437,39 +872,122 @@ export default function ProfileScreen() {
               onPress={() => void setMode('light')}
               style={[
                 styles.themeOption,
-                themeMode === 'light' && { backgroundColor: palette.surface, borderColor: palette.tabActive },
-                { borderColor: palette.border },
+                {
+                  borderColor:
+                    themeMode === 'light' ? accent : theme.colors.border,
+                  backgroundColor:
+                    themeMode === 'light'
+                      ? `${accent}10`
+                      : 'transparent',
+                },
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: themeMode === 'light' }}
             >
-              <MaterialIcons name="light-mode" size={22} color={palette.text} />
-              <Text style={[styles.themeOptionText, { color: palette.text }]}>Light</Text>
+              <MaterialIcons
+                name="light-mode"
+                size={22}
+                color={themeMode === 'light' ? accent : theme.colors.text}
+              />
+              <Text
+                style={[
+                  theme.typography.bodyStrong,
+                  { color: theme.colors.text },
+                ]}
+              >
+                Light
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => void setMode('dark')}
               style={[
                 styles.themeOption,
-                themeMode === 'dark' && { backgroundColor: palette.surface, borderColor: palette.tabActive },
-                { borderColor: palette.border },
+                {
+                  borderColor:
+                    themeMode === 'dark' ? accent : theme.colors.border,
+                  backgroundColor:
+                    themeMode === 'dark'
+                      ? `${accent}10`
+                      : 'transparent',
+                },
               ]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: themeMode === 'dark' }}
             >
-              <MaterialIcons name="dark-mode" size={22} color={palette.text} />
-              <Text style={[styles.themeOptionText, { color: palette.text }]}>Dark</Text>
+              <MaterialIcons
+                name="dark-mode"
+                size={22}
+                color={themeMode === 'dark' ? accent : theme.colors.text}
+              />
+              <Text
+                style={[
+                  theme.typography.bodyStrong,
+                  { color: theme.colors.text },
+                ]}
+              >
+                Dark
+              </Text>
             </Pressable>
           </View>
-        </SectionCard>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>NOTIFICATIONS</Text>
-        <SectionCard palette={palette} isDark={isDark}>
+        {/* === Notifications ================================================== */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          NOTIFICATIONS
+        </Text>
+        <AppCard variant="elevated">
           {Platform.OS === 'web' ? (
-            <Text style={[styles.cardBody, { color: palette.textSecondary }]}>
-              Push is available on iOS and Android builds.
-            </Text>
+            <View style={styles.notifEmpty}>
+              <MaterialIcons
+                name="notifications-off"
+                size={28}
+                color={theme.colors.textMuted}
+              />
+              <Text
+                style={[
+                  theme.typography.bodyStrong,
+                  { color: theme.colors.text, marginTop: 6 },
+                ]}
+              >
+                Quiet inbox. Don&apos;t get comfortable.
+              </Text>
+              <Text
+                style={[
+                  theme.typography.caption,
+                  {
+                    color: theme.colors.textSecondary,
+                    marginTop: 2,
+                    textAlign: 'center',
+                  },
+                ]}
+              >
+                Push is available on iOS and Android builds.
+              </Text>
+            </View>
           ) : (
             <>
               <View style={styles.rowBetween}>
-                <View style={styles.rowText}>
-                  <Text style={[styles.rowTitle, { color: palette.text }]}>Allow notifications</Text>
-                  <Text style={[styles.hint, { color: palette.textSecondary }]}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      theme.typography.bodyStrong,
+                      { color: theme.colors.text },
+                    ]}
+                  >
+                    Allow notifications
+                  </Text>
+                  <Text
+                    style={[
+                      theme.typography.caption,
+                      { color: theme.colors.textSecondary, marginTop: 2 },
+                    ]}
+                  >
                     Master switch — required for any nudge below.
                   </Text>
                 </View>
@@ -477,149 +995,269 @@ export default function ProfileScreen() {
                   value={notifEnabled}
                   onValueChange={onToggleMasterNotif}
                   disabled={notifBusy}
-                  trackColor={{ false: palette.border, true: palette.tabActive }}
-                  thumbColor={palette.card}
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.accent,
+                  }}
+                  thumbColor={theme.colors.card}
                 />
               </View>
-              {notifPrefs ? (
-                <View style={[styles.notifGrid, { opacity: notifEnabled ? 1 : 0.4 }]}>
-                  {(
-                    [
-                      { key: 'morning' as const, label: 'Morning reminder', hint: 'Start-of-day ping.' },
-                      { key: 'random' as const, label: 'Random check-in', hint: 'One surprise nudge daily.' },
-                      { key: 'streakWarning' as const, label: 'Streak warning', hint: 'Before you drop the streak.' },
-                      { key: 'missedDay' as const, label: 'Missed-day reminder', hint: 'Midday + evening accountability.' },
-                      { key: 'finance' as const, label: 'Finance alerts', hint: 'Budget / overspend signals.' },
-                      { key: 'study' as const, label: 'Study nudges', hint: 'Afternoon study block reminder.' },
-                      { key: 'gym' as const, label: 'Gym nudges', hint: 'When a session is abandoned.' },
-                    ] as const
-                  ).map(({ key, label, hint }) => (
-                    <View key={key} style={styles.notifRow}>
-                      <View style={styles.rowText}>
-                        <Text style={[styles.rowTitleSm, { color: palette.text }]}>{label}</Text>
-                        <Text style={[styles.hint, { color: palette.textSecondary }]}>{hint}</Text>
-                      </View>
-                      <Switch
-                        value={notifPrefs[key]}
-                        onValueChange={(v) => void patchNotif({ [key]: v })}
-                        disabled={notifBusy || !notifEnabled}
-                        trackColor={{ false: palette.border, true: palette.tabActive }}
-                        thumbColor={palette.card}
-                      />
+
+              {!notifEnabled ? (
+                <View style={styles.notifEmpty}>
+                  <MaterialIcons
+                    name="notifications-paused"
+                    size={26}
+                    color={theme.colors.textMuted}
+                  />
+                  <Text
+                    style={[
+                      theme.typography.bodyStrong,
+                      { color: theme.colors.text, marginTop: 6 },
+                    ]}
+                  >
+                    Quiet inbox. Don&apos;t get comfortable.
+                  </Text>
+                  <Text
+                    style={[
+                      theme.typography.caption,
+                      {
+                        color: theme.colors.textMuted,
+                        marginTop: 2,
+                        textAlign: 'center',
+                      },
+                    ]}
+                  >
+                    Flip the switch to let Bully drag you back when you slack.
+                  </Text>
+                </View>
+              ) : notifPrefs ? (
+                <View style={styles.notifGroups}>
+                  {NOTIF_GROUPS.map((g) => (
+                    <View key={g.group} style={styles.notifGroup}>
+                      <Text
+                        style={[
+                          theme.typography.label,
+                          {
+                            color: theme.colors.textMuted,
+                            fontSize: 10,
+                          },
+                        ]}
+                      >
+                        {g.title.toUpperCase()}
+                      </Text>
+                      <Text
+                        style={[
+                          theme.typography.caption,
+                          {
+                            color: theme.colors.textSecondary,
+                            marginBottom: 6,
+                          },
+                        ]}
+                      >
+                        {g.subtitle}
+                      </Text>
+                      {g.rows.map((row) => (
+                        <View key={row.key} style={styles.notifRow}>
+                          <View
+                            style={[
+                              styles.notifIconWrap,
+                              {
+                                backgroundColor: notifPrefs[row.key]
+                                  ? `${accent}1f`
+                                  : theme.colors.surfaceElevated,
+                              },
+                            ]}
+                          >
+                            <MaterialIcons
+                              name={row.icon}
+                              size={16}
+                              color={
+                                notifPrefs[row.key]
+                                  ? accent
+                                  : theme.colors.textMuted
+                              }
+                            />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={[
+                                theme.typography.bodyStrong,
+                                {
+                                  color: theme.colors.text,
+                                  fontSize: 15,
+                                },
+                              ]}
+                            >
+                              {row.label}
+                            </Text>
+                            <Text
+                              style={[
+                                theme.typography.caption,
+                                { color: theme.colors.textSecondary },
+                              ]}
+                            >
+                              {row.hint}
+                            </Text>
+                          </View>
+                          <Switch
+                            value={notifPrefs[row.key]}
+                            onValueChange={(v) =>
+                              void patchNotif({ [row.key]: v })
+                            }
+                            disabled={notifBusy || !notifEnabled}
+                            trackColor={{
+                              false: theme.colors.border,
+                              true: theme.colors.accent,
+                            }}
+                            thumbColor={theme.colors.card}
+                          />
+                        </View>
+                      ))}
                     </View>
                   ))}
                 </View>
               ) : null}
             </>
           )}
-        </SectionCard>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>ACHIEVEMENTS</Text>
-        <Pressable
-          onPress={() => router.push('/achievements')}
-          style={({ pressed }) => [
-            styles.achCard,
-            { backgroundColor: palette.card, borderColor: palette.border, opacity: pressed ? 0.92 : 1 },
-            getCardShadow(isDark),
+        {/* === Accountability ================================================ */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
           ]}
         >
-          <View style={styles.achCardInner}>
-            <View>
-              <Text style={[styles.achCardTitle, { color: palette.text }]}>Achievements</Text>
-              {stats ? (
-                <>
-                  <Text style={[styles.achCardSub, { color: palette.textSecondary }]}>
-                    {stats.stickersUnlocked} stickers · {stats.trophiesUnlocked} trophies
-                  </Text>
-                  <Text style={[styles.achCardNext, { color: palette.tabActive }]}>{stats.nextUnlockLine}</Text>
-                </>
-              ) : (
-                <Text style={[styles.achCardSub, { color: palette.textSecondary }]}>Open to view collection</Text>
-              )}
-            </View>
-            <MaterialIcons name="chevron-right" size={28} color={palette.textMuted} />
-          </View>
-        </Pressable>
-
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>ACCOUNTABILITY</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          <Text style={[styles.cardBody, { color: palette.textSecondary }]}>
+          ACCOUNTABILITY
+        </Text>
+        <AppCard variant="elevated">
+          <Text
+            style={[
+              theme.typography.caption,
+              { color: theme.colors.textSecondary, marginBottom: 8 },
+            ]}
+          >
             Saved for smarter scheduling later. Use 24h format (e.g. 07:00).
           </Text>
-          <View style={styles.timeField}>
-            <Text style={[styles.timeLabel, { color: palette.textMuted }]}>Wake / start</Text>
-            <TextInput
-              value={wakeTime}
-              onChangeText={setWakeTime}
-              onBlur={onSaveWake}
-              placeholder="07:00"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.timeInput, { color: palette.text, borderColor: palette.border }]}
-            />
-          </View>
-          <View style={styles.timeField}>
-            <Text style={[styles.timeLabel, { color: palette.textMuted }]}>Check-in time</Text>
-            <TextInput
-              value={checkInTime}
-              onChangeText={setCheckInTime}
-              onBlur={onSaveCheckIn}
-              placeholder="21:00"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.timeInput, { color: palette.text, borderColor: palette.border }]}
-            />
-          </View>
-          <View style={styles.timeField}>
-            <Text style={[styles.timeLabel, { color: palette.textMuted }]}>Preferred reminder</Text>
-            <TextInput
-              value={reminderTime}
-              onChangeText={setReminderTime}
-              onBlur={onSaveReminder}
-              placeholder="08:00"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.timeInput, { color: palette.text, borderColor: palette.border }]}
-            />
-          </View>
-          <Text style={[styles.hint, { color: palette.textMuted, marginTop: spacing.sm }]}>
+          <TimeField
+            label="Wake / start"
+            value={wakeTime}
+            onChange={setWakeTime}
+            onBlur={onSaveWake}
+          />
+          <TimeField
+            label="Check-in time"
+            value={checkInTime}
+            onChange={setCheckInTime}
+            onBlur={onSaveCheckIn}
+          />
+          <TimeField
+            label="Preferred reminder"
+            value={reminderTime}
+            onChange={setReminderTime}
+            onBlur={onSaveReminder}
+          />
+          <Text
+            style={[
+              theme.typography.caption,
+              {
+                color: theme.colors.textMuted,
+                marginTop: 8,
+                fontStyle: 'italic',
+              },
+            ]}
+          >
             Focus mode above is your primary lane; times tune future nudges.
           </Text>
-        </SectionCard>
+        </AppCard>
 
-        <LinearGradient
-          colors={
-            isDark
-              ? ['#1e1b4b', '#312e81', '#1e293b']
-              : ['#eef2ff', '#e0e7ff', '#f8fafc']
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.plusCard, { borderColor: palette.borderLight }]}
+        {/* === Bully Plus teaser ============================================== */}
+        <AppCard
+          variant="accent"
+          style={styles.plusCard}
+          onPress={() => router.push('/plus' as never)}
         >
-          <Text style={[styles.plusKicker, { color: isDark ? '#a5b4fc' : '#4338ca' }]}>BULLY PLUS</Text>
-          <Text style={[styles.plusTitle, { color: palette.text }]}>Unlock the heavy artillery</Text>
-          <Text style={[styles.plusLine, { color: palette.textSecondary }]}>
-            · AI-powered roasts tuned to you{'\n'}· Streak protection & recovery{'\n'}· Advanced analytics & trends
-            {'\n'}· Deeper themes & widgets{'\n'}· Bank sync & AI money coach (later)
+          <Text
+            style={[
+              theme.typography.label,
+              { color: theme.colors.accent },
+            ]}
+          >
+            BULLY PLUS
           </Text>
-          <Pressable
-            onPress={() => router.push('/plus')}
-            style={[styles.plusCta, { backgroundColor: palette.tabActive }]}
+          <Text
+            style={[
+              theme.typography.h2,
+              { color: theme.colors.text, marginTop: 4 },
+            ]}
           >
-            <Text style={[styles.plusCtaText, { color: palette.background }]}>See Plus</Text>
-          </Pressable>
-        </LinearGradient>
+            Unlock the heavy artillery
+          </Text>
+          <View style={styles.plusBullets}>
+            {[
+              'AI-powered roasts tuned to you',
+              'Streak protection & recovery',
+              'Advanced analytics & trends',
+              'Deeper themes & widgets',
+              'Bank sync & money coach (later)',
+            ].map((line) => (
+              <View key={line} style={styles.plusBulletRow}>
+                <MaterialIcons
+                  name="check-circle"
+                  size={16}
+                  color={theme.colors.accent}
+                />
+                <Text
+                  style={[
+                    theme.typography.body,
+                    { color: theme.colors.textSecondary, flex: 1 },
+                  ]}
+                >
+                  {line}
+                </Text>
+              </View>
+            ))}
+          </View>
+          <AppButton
+            variant="primary"
+            size="md"
+            onPress={() => router.push('/plus' as never)}
+            iconRight={
+              <MaterialIcons name="arrow-forward" size={16} color="#fff" />
+            }
+            style={styles.plusCta}
+          >
+            See Plus
+          </AppButton>
+        </AppCard>
 
-        <Text style={[styles.sectionKicker, { color: palette.textMuted }]}>ACCOUNT & DATA</Text>
-        <SectionCard palette={palette} isDark={isDark}>
-          <Pressable
-            style={styles.accountRow}
-            onPress={() => Alert.alert('Sign in', 'Accounts and cloud sync are coming later. Everything stays on-device for now.')}
-          >
-            <MaterialIcons name="person-outline" size={22} color={palette.textSecondary} />
-            <Text style={[styles.accountRowText, { color: palette.text }]}>Sign in (coming soon)</Text>
-            <MaterialIcons name="chevron-right" size={22} color={palette.textMuted} />
-          </Pressable>
-          <Pressable
-            style={styles.accountRow}
+        {/* === Account & data ================================================ */}
+        <Text
+          style={[
+            theme.typography.label,
+            styles.sectionKicker,
+            { color: theme.colors.textMuted },
+          ]}
+        >
+          ACCOUNT &amp; DATA
+        </Text>
+        <AppCard variant="elevated" padding={0}>
+          <AccountRow
+            icon="person-outline"
+            label="Sign in (coming soon)"
+            onPress={() =>
+              Alert.alert(
+                'Sign in',
+                'Accounts and cloud sync are coming later. Everything stays on-device for now.'
+              )
+            }
+          />
+          <RowDivider />
+          <AccountRow
+            icon="hide-image"
+            label="Clear profile photo"
             onPress={() => {
               Alert.alert('Clear profile photo?', '', [
                 { text: 'Cancel', style: 'cancel' },
@@ -633,12 +1271,11 @@ export default function ProfileScreen() {
                 },
               ]);
             }}
-          >
-            <MaterialIcons name="hide-image" size={22} color={palette.textSecondary} />
-            <Text style={[styles.accountRowText, { color: palette.text }]}>Clear profile photo</Text>
-          </Pressable>
-          <Pressable
-            style={styles.accountRow}
+          />
+          <RowDivider />
+          <AccountRow
+            icon="replay"
+            label="Reset onboarding"
             onPress={() => {
               Alert.alert('Replay onboarding?', 'You can walk through setup again.', [
                 { text: 'Cancel', style: 'cancel' },
@@ -651,12 +1288,12 @@ export default function ProfileScreen() {
                 },
               ]);
             }}
-          >
-            <MaterialIcons name="replay" size={22} color={palette.textSecondary} />
-            <Text style={[styles.accountRowText, { color: palette.text }]}>Reset onboarding</Text>
-          </Pressable>
-          <Pressable
-            style={styles.accountRow}
+          />
+          <RowDivider />
+          <AccountRow
+            icon="delete-forever"
+            label="Reset all local data"
+            destructive
             onPress={() => {
               Alert.alert(
                 'Erase all local data?',
@@ -674,59 +1311,224 @@ export default function ProfileScreen() {
                 ]
               );
             }}
-          >
-            <MaterialIcons name="delete-forever" size={22} color="#f87171" />
-            <Text style={[styles.accountRowText, { color: '#f87171' }]}>Reset all local data</Text>
-          </Pressable>
-        </SectionCard>
+          />
+        </AppCard>
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      <Modal visible={editOpen} animationType="slide" transparent onRequestClose={() => setEditOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditOpen(false)} />
-          <View style={[styles.modalSheet, { backgroundColor: palette.card }]}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>Edit profile</Text>
-            <Text style={[styles.modalLabel, { color: palette.textMuted }]}>Display name</Text>
+      {/* === Edit modal ===================================================== */}
+      <Modal
+        visible={editOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setEditOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setEditOpen(false)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: theme.colors.card },
+            ]}
+          >
+            <Text
+              style={[
+                theme.typography.h2,
+                { color: theme.colors.text, marginBottom: 16 },
+              ]}
+            >
+              Edit profile
+            </Text>
+            <Text
+              style={[
+                theme.typography.label,
+                { color: theme.colors.textMuted, marginBottom: 6 },
+              ]}
+            >
+              DISPLAY NAME
+            </Text>
             <TextInput
               value={draftName}
               onChangeText={setDraftName}
               placeholder="How should we call you?"
-              placeholderTextColor={palette.textMuted}
-              style={[styles.modalInput, { color: palette.text, borderColor: palette.border }]}
+              placeholderTextColor={theme.colors.textMuted}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.surfaceElevated,
+                },
+              ]}
             />
-            <Text style={[styles.modalLabel, { color: palette.textMuted }]}>Username (optional)</Text>
+            <Text
+              style={[
+                theme.typography.label,
+                {
+                  color: theme.colors.textMuted,
+                  marginTop: 12,
+                  marginBottom: 6,
+                },
+              ]}
+            >
+              USERNAME (OPTIONAL)
+            </Text>
             <TextInput
               value={draftUsername}
               onChangeText={setDraftUsername}
               placeholder="handle (no @)"
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={theme.colors.textMuted}
               autoCapitalize="none"
-              style={[styles.modalInput, { color: palette.text, borderColor: palette.border }]}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.surfaceElevated,
+                },
+              ]}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setEditOpen(false)} style={styles.modalCancel}>
-                <Text style={{ color: palette.textSecondary }}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={() => void saveEdit()} style={[styles.modalSave, { backgroundColor: palette.tabActive }]}>
-                <Text style={{ color: palette.background, fontWeight: '700' }}>Save</Text>
-              </Pressable>
+              <AppButton
+                variant="ghost"
+                onPress={() => setEditOpen(false)}
+              >
+                Cancel
+              </AppButton>
+              <AppButton variant="primary" onPress={() => void saveEdit()}>
+                Save
+              </AppButton>
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* preserved legacy reference, not rendered */}
+      {false ? <View style={[{ backgroundColor: palette.background }]} /> : null}
     </SafeAreaView>
+  );
+}
+
+function TimeField({
+  label,
+  value,
+  onChange,
+  onBlur,
+}: {
+  label: string;
+  value: string;
+  onChange: (s: string) => void;
+  onBlur: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.timeField}>
+      <Text
+        style={[
+          theme.typography.label,
+          { color: theme.colors.textMuted, marginBottom: 4 },
+        ]}
+      >
+        {label.toUpperCase()}
+      </Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        onBlur={onBlur}
+        placeholder="07:00"
+        placeholderTextColor={theme.colors.textMuted}
+        style={[
+          styles.timeInput,
+          theme.typography.body,
+          {
+            color: theme.colors.text,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surfaceElevated,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+function AccountRow({
+  icon,
+  label,
+  onPress,
+  destructive,
+}: {
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  const theme = useTheme();
+  const color = destructive ? theme.colors.error : theme.colors.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.accountRow,
+        pressed && { backgroundColor: theme.colors.surfaceElevated },
+      ]}
+    >
+      <MaterialIcons
+        name={icon}
+        size={22}
+        color={destructive ? theme.colors.error : theme.colors.textSecondary}
+      />
+      <Text style={[theme.typography.body, { flex: 1, color }]}>{label}</Text>
+      {!destructive ? (
+        <MaterialIcons
+          name="chevron-right"
+          size={22}
+          color={theme.colors.textMuted}
+        />
+      ) : null}
+    </Pressable>
+  );
+}
+
+function RowDivider() {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.divider,
+        { backgroundColor: theme.colors.border },
+      ]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-  loadingText: { ...typography.body },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
   scroll: { flex: 1 },
-  scrollContent: { padding: spacing.lg, paddingBottom: 120 },
-  heroRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.lg },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 120,
+    gap: 12,
+  },
+  heroCard: {
+    gap: 14,
+  },
+  heroRow: {
+    flexDirection: 'row',
+    gap: 14,
+  },
   avatarWrap: {
     width: 88,
     height: 88,
@@ -736,8 +1538,11 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatarImg: { width: '100%', height: '100%' },
-  avatarFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  avatarInitials: { ...typography.h2, fontSize: 26 },
+  avatarFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatarBadge: {
     position: 'absolute',
     bottom: 2,
@@ -748,171 +1553,208 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroText: { flex: 1, justifyContent: 'center' },
-  displayName: { ...typography.h2, fontSize: 22 },
-  username: { ...typography.body, marginTop: 2 },
-  tagline: { ...typography.caption, marginTop: spacing.sm },
-  editLink: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, gap: 2 },
-  editLinkText: { ...typography.bodyStrong, fontSize: 15 },
-  card: {
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  cardTitle: { ...typography.label, marginBottom: spacing.md },
-  cardBody: { ...typography.caption, marginBottom: spacing.sm, lineHeight: 20 },
-  statRow: { flexDirection: 'row', gap: spacing.sm },
-  statPill: {
+  heroText: {
     flex: 1,
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
   },
-  statValue: { ...typography.h2, fontSize: 20 },
-  statSub: { ...typography.body, fontSize: 14 },
-  statLabel: { ...typography.caption, marginTop: 4, textAlign: 'center' },
-  statMicro: { ...typography.caption, fontSize: 10, marginTop: 2, textAlign: 'center' },
-  achRow: {
+  heroActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+    flexWrap: 'wrap',
   },
-  achText: { ...typography.caption, flex: 1 },
-  statsLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
-  sectionKicker: { ...typography.label, marginBottom: spacing.sm, marginTop: spacing.sm },
-  modeHeadline: { ...typography.h3, marginBottom: spacing.xs },
-  modeDesc: { ...typography.body, lineHeight: 22, marginBottom: spacing.md },
-  modeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  modeChipMini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  modeChipDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  statsLoading: {
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  snapshotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+  },
+  snapshotColumn: {
+    flex: 1,
+    gap: 14,
+  },
+  sectionKicker: {
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  modeChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   modeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: borderRadius.md,
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
     borderWidth: 1.5,
   },
   modeDot: { width: 8, height: 8, borderRadius: 4 },
-  modeChipLabel: { ...typography.bodyStrong, fontSize: 14 },
-  moreModes: {
-    marginTop: spacing.md,
+  modeMoreBtn: {
+    marginTop: 14,
+    alignSelf: 'flex-start',
+  },
+  achHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
+    gap: 12,
   },
-  moreModesText: { ...typography.bodyStrong, fontSize: 14 },
+  achProgress: {
+    marginTop: 14,
+  },
+  crewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   intensityRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    marginBottom: spacing.sm,
+    marginTop: 8,
+  },
+  intensityIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   intensityRadio: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 2,
-    marginTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   intensityRadioFill: { width: 10, height: 10, borderRadius: 5 },
-  intensityLabel: { ...typography.bodyStrong },
-  intensityDesc: { ...typography.caption, marginTop: 4, lineHeight: 18 },
-  themeToggle: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  themeToggle: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
   themeOption: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: borderRadius.md,
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  themeOptionText: { ...typography.bodyStrong },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  rowText: { flex: 1 },
-  rowTitle: { ...typography.bodyStrong, marginBottom: 4 },
-  rowTitleSm: { ...typography.bodyStrong, fontSize: 15, marginBottom: 2 },
-  hint: { ...typography.caption, lineHeight: 18 },
-  notifGrid: { marginTop: spacing.lg, gap: spacing.md },
-  notifRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  achCard: {
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
   },
-  achCardInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  achCardTitle: { ...typography.h3, fontSize: 18 },
-  achCardSub: { ...typography.caption, marginTop: 4 },
-  achCardNext: { ...typography.caption, marginTop: spacing.sm, fontWeight: '600' },
-  timeField: { marginTop: spacing.md },
-  timeLabel: { ...typography.caption, marginBottom: spacing.xs },
+  notifEmpty: {
+    alignItems: 'center',
+    paddingVertical: 22,
+    gap: 4,
+  },
+  notifGroups: {
+    marginTop: 16,
+    gap: 18,
+  },
+  notifGroup: {
+    gap: 4,
+  },
+  notifRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+  },
+  notifIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeField: { marginTop: 12 },
   timeInput: {
     borderWidth: 1,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    ...typography.body,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   plusCard: {
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    borderWidth: 1,
+    marginTop: 8,
+    gap: 6,
   },
-  plusKicker: { ...typography.label, marginBottom: spacing.xs },
-  plusTitle: { ...typography.h3, marginBottom: spacing.sm },
-  plusLine: { ...typography.body, lineHeight: 24, marginBottom: spacing.lg },
-  plusCta: { alignSelf: 'flex-start', paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: borderRadius.md,
+  plusBullets: {
+    marginTop: 10,
+    marginBottom: 14,
+    gap: 6,
   },
-  plusCtaText: { ...typography.bodyStrong },
+  plusBulletRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  plusCta: {
+    alignSelf: 'flex-start',
+  },
   accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(128,128,128,0.2)',
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
   },
-  accountRowText: { flex: 1, ...typography.body },
-  bottomSpacer: { height: spacing.xxl },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 16,
+    opacity: 0.5,
+  },
+  bottomSpacer: { height: 48 },
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   modalSheet: {
-    borderTopLeftRadius: borderRadius.lg,
-    borderTopRightRadius: borderRadius.lg,
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: 36,
   },
-  modalTitle: { ...typography.h3, marginBottom: spacing.lg },
-  modalLabel: { ...typography.caption, marginBottom: spacing.xs, marginTop: spacing.sm },
   modalInput: {
     borderWidth: 1,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    ...typography.body,
+    borderRadius: 12,
+    padding: 14,
   },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.md, marginTop: spacing.lg },
-  modalCancel: { padding: spacing.md },
-  modalSave: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: borderRadius.md },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    marginTop: 20,
+  },
 });

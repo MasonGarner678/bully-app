@@ -1,25 +1,19 @@
-/**
- * Lightweight pub/sub so achievement sync runs after local progress writes
- * without importing UI/context from storage layers.
- */
+/** TODO: Replace with full achievement event bus when achievement catalog ships. */
 
 type Listener = () => void;
-
 const listeners = new Set<Listener>();
+
+export function notifyAchievementProgressChanged(): void {
+  listeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      /* noop */
+    }
+  });
+}
 
 export function subscribeAchievementProgress(listener: Listener): () => void {
   listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function notifyAchievementProgressChanged(): void {
-  for (const listener of listeners) {
-    try {
-      listener();
-    } catch {
-      /* ignore */
-    }
-  }
+  return () => listeners.delete(listener);
 }
