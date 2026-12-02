@@ -25,3 +25,6 @@ web-build/
 # Lovable/browser exports
 *_files/
 *.html
+
+# Claude Code (personal settings)
+.claude/settings.local.json
