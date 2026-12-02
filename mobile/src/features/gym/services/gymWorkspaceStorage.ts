@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GymWorkout } from '@/features/gym/data/gymWorkouts';
+import { STORAGE_KEYS, migrateLegacyKey } from '@/shared/services/storage';
 import { logger } from '@/shared/services/logger';
 
-const KEY = 'bully_gym_workspace_v2';
+const KEY = STORAGE_KEYS.gymWorkspace;
 const RECENT_LIMIT = 8;
 
 export type GymLastSessionSummary = {
@@ -99,11 +100,13 @@ function parseState(raw: string | null): GymWorkspaceState {
 }
 
 export async function loadGymWorkspaceState(): Promise<GymWorkspaceState> {
+  await migrateLegacyKey(KEY);
   const raw = await AsyncStorage.getItem(KEY);
   return parseState(raw);
 }
 
 export async function saveGymWorkspaceState(state: GymWorkspaceState): Promise<void> {
+  await migrateLegacyKey(KEY);
   await AsyncStorage.setItem(KEY, JSON.stringify(state));
   // TODO: PLUS FEATURE - advanced gym analytics cloud sync
   // TODO: GROUP FEATURE - challenge participation hook

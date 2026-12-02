@@ -1,6 +1,7 @@
 import type { ModeId } from '@/shared/data/modes';
 import type { StreakStats } from '@/shared/data/mock';
 import { getSupabaseClient } from '@/services/supabase/client';
+import { getSessionUserId } from '@/services/auth/session';
 
 export type BackendModeId = ModeId | 'student' | 'group' | 'plus' | 'finance';
 
@@ -24,15 +25,16 @@ export interface UserModeStateRecord {
   updated_at: string;
 }
 
+/**
+ * User id from the stored session. Uses getSession (local, no network) rather than
+ * getUser: RLS on the server is what actually enforces identity.
+ */
 export async function requireAuthenticatedUserId(): Promise<string> {
-  const supabase = getSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user?.id) {
+  const userId = await getSessionUserId();
+  if (!userId) {
     throw new Error('Authenticated Supabase user required for backend data access.');
   }
-  return user.id;
+  return userId;
 }
 
 export async function getProfile(): Promise<ProfileRecord | null> {

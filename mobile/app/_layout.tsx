@@ -21,6 +21,7 @@ import { AchievementProvider } from '@/features/streaks/contexts/AchievementCont
 import { GymOsProvider } from '@/features/gym/contexts/GymOsContext';
 import { AppearanceProvider, useAppearance } from '@/shared/contexts/AppearanceContext';
 import { NotificationBootstrap } from '@/shared/components/NotificationBootstrap';
+import { AuthBootstrap } from '@/shared/components/AuthBootstrap';
 import { PlusPromptHost } from '@/features/plus/components/PlusPromptHost';
 import { ThemeProvider } from '@/theme';
 import { logger } from '@/shared/services/logger';
@@ -98,6 +99,7 @@ export default function RootLayout() {
       <AppearanceProvider>
         <AchievementProvider>
           <GymOsProvider>
+            <AuthBootstrap />
             <NotificationBootstrap />
             <RootNavigation />
           </GymOsProvider>

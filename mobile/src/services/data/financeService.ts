@@ -29,6 +29,7 @@ type FinanceTransactionRow = {
 type FinanceSubscriptionRow = {
   id: string;
   user_id: string;
+  client_id: string | null;
   scope: 'finance' | 'plus';
   name: string;
   monthly_amount: number;
@@ -100,7 +101,8 @@ function toCategory(row: FinanceCategoryRow): FinanceCategory {
 
 function toSubscription(row: FinanceSubscriptionRow): SubscriptionEntry {
   return {
-    id: row.id,
+    // Local ids aren't UUIDs, so they're stored in client_id; the row id is server-generated.
+    id: row.client_id ?? row.id,
     name: row.name,
     monthlyAmount: row.monthly_amount,
     nextChargeDate: row.next_charge_at.slice(0, 10),
@@ -206,20 +208,14 @@ export async function setFinanceStateRemote(state: FinanceState): Promise<void> 
     created_at: entry.createdAt,
   }));
 
-  const categoryRows: FinanceCategoryRow[] = state.customCategories.map((entry) => ({
+  const categoryRows = state.customCategories.map((entry) => ({
     id: entry.id,
-    user_id: userId,
     name: entry.name,
     slug: entry.name.toLowerCase().replace(/\s+/g, '_'),
-    kind: 'expense',
-    is_custom: true,
-    created_at: new Date().toISOString(),
   }));
 
-  const subscriptionRows: FinanceSubscriptionRow[] = state.subscriptions.map((entry) => ({
-    id: entry.id,
-    user_id: userId,
-    scope: 'finance',
+  const subscriptionRows = state.subscriptions.map((entry) => ({
+    client_id: entry.id,
     name: entry.name,
     monthly_amount: entry.monthlyAmount,
     next_charge_at: `${entry.nextChargeDate}T12:00:00.000Z`,
@@ -227,38 +223,16 @@ export async function setFinanceStateRemote(state: FinanceState): Promise<void> 
     created_at: entry.createdAt,
   }));
 
-  const cleanup = async (table: 'transactions' | 'categories' | 'subscriptions') => {
-    const query = supabase.from(table).delete().eq('user_id', userId);
-    if (table === 'categories') {
-      const { error } = await query.eq('is_custom', true);
-      if (error) throw error;
-      return;
-    }
-    if (table === 'subscriptions') {
-      const { error } = await query.eq('scope', 'finance');
-      if (error) throw error;
-      return;
-    }
-    const { error } = await query;
-    if (error) throw error;
-  };
-
-  await cleanup('transactions');
-  await cleanup('categories');
-  await cleanup('subscriptions');
-
-  if (expenseRows.length + incomeRows.length > 0) {
-    const { error } = await supabase.from('transactions').insert([...expenseRows, ...incomeRows]);
-    if (error) throw error;
-  }
-  if (categoryRows.length > 0) {
-    const { error } = await supabase.from('categories').insert(categoryRows);
-    if (error) throw error;
-  }
-  if (subscriptionRows.length > 0) {
-    const { error } = await supabase.from('subscriptions').insert(subscriptionRows);
-    if (error) throw error;
-  }
+  // One atomic server call (see migration 20261202120000): upserts the current rows and
+  // removes rows that no longer exist locally. Replaces the old delete-everything-then-insert,
+  // which could wipe remote data if an insert failed.
+  const { error } = await supabase.rpc('sync_finance_state', {
+    // user_id is set server-side from auth.uid().
+    p_transactions: [...expenseRows, ...incomeRows].map(({ user_id: _omit, ...row }) => row),
+    p_categories: categoryRows,
+    p_subscriptions: subscriptionRows,
+  });
+  if (error) throw error;
 }
 
 export async function listCategories(): Promise<FinanceCategory[]> {

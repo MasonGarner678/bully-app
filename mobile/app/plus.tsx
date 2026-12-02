@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton, AppCard } from '@/components/primitives';
 import { usePlusAccess } from '@/features/plus/hooks/usePlusAccess';
+import { PlusPurchaseOptions } from '@/features/plus/components/PlusPurchaseOptions';
 import { useTheme } from '@/theme';
 
 const FEATURES = [
@@ -24,7 +25,7 @@ export default function PlusScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { trigger } = useLocalSearchParams<{ trigger?: string }>();
-  const { isPlus, loading, state } = usePlusAccess();
+  const { isPlus, loading, state, refresh } = usePlusAccess();
 
   return (
     <SafeAreaView
@@ -34,7 +35,12 @@ export default function PlusScreen() {
       <Stack.Screen options={{ headerShown: false, presentation: 'modal' }} />
 
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
           <MaterialIcons name="close" size={26} color={theme.colors.text} />
         </Pressable>
         <Text style={[theme.typography.h2, { color: theme.colors.text, flex: 1 }]}>
@@ -105,16 +111,7 @@ export default function PlusScreen() {
           ))}
         </AppCard>
 
-        {!isPlus ? (
-          <Text
-            style={[
-              theme.typography.caption,
-              { color: theme.colors.textMuted, textAlign: 'center' },
-            ]}
-          >
-            Checkout via Stripe is coming soon. Dev builds may use stub unlock.
-          </Text>
-        ) : null}
+        {!isPlus && !loading ? <PlusPurchaseOptions onUnlocked={refresh} /> : null}
 
         <AppButton variant="secondary" onPress={() => router.back()}>
           {isPlus ? 'Done' : 'Not now'}

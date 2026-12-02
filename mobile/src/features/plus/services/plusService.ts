@@ -1,13 +1,20 @@
 /**
- * Bully Plus access service.
- * Backend entitlement is authoritative; AsyncStorage is cache/offline fallback only.
+ * Bully Plus access.
+ *
+ * Who decides Plus (in order):
+ *   1. RevenueCat customer info (store-verified), when purchases are configured.
+ *   2. The server `entitlements` row, written only by the revenuecat-webhook edge
+ *      function (clients have select-only RLS).
+ *   3. The last value cached from 1 or 2, for offline display only.
+ * The client never grants Plus to itself. The only local unlock is a dev-build stub,
+ * and it is ignored outside __DEV__.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
-import { postEdgeFunction } from '@/services/api/edgeClient';
 import { trackEvent } from '@/shared/services/analytics';
 import { getBackendEntitlementState } from '@/services/data/plusService';
+import { getRcPlusState } from '@/features/plus/services/revenueCat';
 import { logger } from '@/shared/services/logger';
 
 export type PlusPlan = 'none' | 'monthly' | 'yearly';
@@ -25,128 +32,101 @@ export type PlusSubscriptionState = {
   renewsAt: string | null;
 };
 
-type PlusSubscriptionPersisted = {
-  /** Stripe: subscription.status === 'active' */
-  stripeStatus?: 'active' | 'canceled' | 'past_due' | 'incomplete';
-  plan?: PlusPlan;
-  renewsAt?: string | null;
-  stripeCustomerId?: string;
-  stripeSubscriptionId?: string;
-  /** Dev / prototype unlock only — remove when Stripe checkout is live */
-  stubActive?: boolean;
+type PlusCache = PlusSubscriptionState & {
+  source: 'revenuecat' | 'server';
+  checkedAt: string;
 };
 
-type EntitlementApiResponse = {
-  isPlus: boolean;
-  plan?: PlusPlan;
-  renewsAt?: string | null;
-  stripeStatus?: 'active' | 'canceled' | 'past_due' | 'incomplete';
-};
+const NOT_PLUS: PlusSubscriptionState = { isPlus: false, plan: 'none', renewsAt: null };
 
-function parsePersisted(raw: string | null): PlusSubscriptionPersisted | null {
+function parseCache(raw: string | null): PlusCache | null {
   if (!raw) return null;
   try {
-    const p = JSON.parse(raw) as PlusSubscriptionPersisted;
-    return p && typeof p === 'object' ? p : null;
+    const p = JSON.parse(raw) as Partial<PlusCache>;
+    if (typeof p?.isPlus !== 'boolean' || (p.source !== 'revenuecat' && p.source !== 'server')) {
+      return null; // includes old Stripe-era/stub payloads: never trusted
+    }
+    return {
+      isPlus: p.isPlus,
+      plan: p.plan === 'monthly' || p.plan === 'yearly' ? p.plan : 'none',
+      renewsAt: typeof p.renewsAt === 'string' ? p.renewsAt : null,
+      source: p.source,
+      checkedAt: typeof p.checkedAt === 'string' ? p.checkedAt : new Date(0).toISOString(),
+    };
   } catch (error) {
-    logger.debug('plusService.parsePersisted', error);
+    logger.debug('plusService.parseCache', error);
     return null;
   }
 }
 
-function toState(p: PlusSubscriptionPersisted | null): PlusSubscriptionState {
-  if (!p) return { isPlus: false, plan: 'none', renewsAt: null };
-  /** Local stub unlock — dev only; never treat as paid in production. */
-  const stubUnlock = __DEV__ && p.stubActive === true;
-  const active = p.stripeStatus === 'active' || stubUnlock;
-  const resolvedPlan: PlusPlan =
-    p.plan === 'monthly' || p.plan === 'yearly' ? p.plan : active ? 'monthly' : 'none';
-  return {
-    isPlus: active,
-    plan: active ? resolvedPlan : 'none',
-    renewsAt: typeof p.renewsAt === 'string' ? p.renewsAt : null,
-  };
+const OFFLINE_GRACE_MS = 72 * 60 * 60 * 1000;
+
+function cacheIsCurrent(cache: PlusCache): boolean {
+  // Offline grace: at most 72h since the last successful check (and never past renewal).
+  // The cache lives in editable app storage, so it must not grant open-ended Plus.
+  const checkedAt = new Date(cache.checkedAt).getTime();
+  if (!Number.isFinite(checkedAt) || checkedAt > Date.now()) return false;
+  let limit = checkedAt + OFFLINE_GRACE_MS;
+  if (cache.renewsAt) {
+    const renews = new Date(cache.renewsAt).getTime();
+    if (Number.isFinite(renews)) limit = Math.min(limit, renews);
+  }
+  return Date.now() < limit;
 }
 
-/**
- * Source of truth for Plus access. Later: fetch from your API + Stripe customer id on device.
- */
+async function saveCache(state: PlusSubscriptionState, source: PlusCache['source']): Promise<void> {
+  const cache: PlusCache = { ...state, source, checkedAt: new Date().toISOString() };
+  await AsyncStorage.setItem(STORAGE_KEYS.plusEntitlementCacheV1, JSON.stringify(cache));
+}
+
+async function devStubActive(): Promise<boolean> {
+  if (!__DEV__) return false;
+  return (await AsyncStorage.getItem(STORAGE_KEYS.plusSubscriptionV1)) === 'dev-stub';
+}
+
 export async function checkSubscription(): Promise<PlusSubscriptionState> {
-  const localRaw = await AsyncStorage.getItem(STORAGE_KEYS.plusSubscriptionV1);
-  const localState = toState(parsePersisted(localRaw));
+  if (await devStubActive()) return { isPlus: true, plan: 'monthly', renewsAt: null };
+
+  try {
+    const rc = await getRcPlusState();
+    if (rc) {
+      await saveCache(rc, 'revenuecat');
+      await trackEvent('plus_entitlement_revenuecat_ok', { isPlus: rc.isPlus });
+      return rc;
+    }
+  } catch (error) {
+    logger.warn('plusService.checkSubscription.revenuecat', error);
+  }
+
   try {
     const backend = await getBackendEntitlementState();
-    const backendPayload: PlusSubscriptionPersisted = {
-      stripeStatus: backend.isPlus ? 'active' : 'canceled',
-      plan: backend.plan,
-      renewsAt: backend.renewsAt,
-      stubActive: false,
-    };
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.plusEntitlementCacheV1,
-      JSON.stringify(backendPayload)
-    );
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.plusSubscriptionV1,
-      JSON.stringify(backendPayload)
-    );
+    await saveCache(backend, 'server');
     await trackEvent('plus_entitlement_backend_ok', { isPlus: backend.isPlus });
-    return toState(backendPayload);
+    return backend;
   } catch (error) {
-    logger.warn('plusService.checkSubscription.backend', error);
-    // fall through to edge + cache fallback path
+    logger.warn('plusService.checkSubscription.server', error);
   }
-  try {
-    const remote = await postEdgeFunction<{ platform: 'mobile' }, EntitlementApiResponse>(
-      'plus/subscription/status',
-      { platform: 'mobile' }
-    );
-    const payload: PlusSubscriptionPersisted = {
-      stripeStatus: remote.stripeStatus ?? (remote.isPlus ? 'active' : 'canceled'),
-      plan:
-        remote.plan === 'monthly' || remote.plan === 'yearly'
-          ? remote.plan
-          : remote.isPlus
-            ? 'monthly'
-            : 'none',
-      renewsAt: remote.renewsAt ?? null,
-      stubActive: false,
-    };
-    await AsyncStorage.setItem(STORAGE_KEYS.plusEntitlementCacheV1, JSON.stringify(payload));
-    await AsyncStorage.setItem(STORAGE_KEYS.plusSubscriptionV1, JSON.stringify(payload));
-    await trackEvent('plus_entitlement_remote_ok', { isPlus: payload.stripeStatus === 'active' });
-    return toState(payload);
-  } catch (error) {
-    logger.warn('plusService.checkSubscription.edge', error);
-    await trackEvent('plus_entitlement_remote_fallback');
-    const cachedRaw = await AsyncStorage.getItem(STORAGE_KEYS.plusEntitlementCacheV1);
-    const cachedState = toState(parsePersisted(cachedRaw));
-    return cachedState.isPlus ? cachedState : localState;
+
+  await trackEvent('plus_entitlement_cache_fallback');
+  const cache = parseCache(await AsyncStorage.getItem(STORAGE_KEYS.plusEntitlementCacheV1));
+  if (cache?.isPlus && cacheIsCurrent(cache)) {
+    return { isPlus: true, plan: cache.plan, renewsAt: cache.renewsAt };
   }
+  return NOT_PLUS;
 }
 
-/**
- * Returns whether a Plus-gated feature should unlock for this user.
- */
+/** Whether a Plus-gated feature should unlock for this user. */
 export async function unlockFeature(_featureId: PlusFeatureId): Promise<boolean> {
-  const s = await checkSubscription();
-  return s.isPlus;
+  return (await checkSubscription()).isPlus;
 }
 
-/** Prototype / dev helper for local purchase simulation. */
-export async function activatePlusStub(plan: 'monthly' | 'yearly'): Promise<void> {
-  const renew = new Date();
-  renew.setMonth(renew.getMonth() + (plan === 'yearly' ? 12 : 1));
-  const payload: PlusSubscriptionPersisted = {
-    stubActive: true,
-    plan,
-    renewsAt: renew.toISOString(),
-    stripeStatus: 'active',
-  };
-  await AsyncStorage.setItem(STORAGE_KEYS.plusSubscriptionV1, JSON.stringify(payload));
+/** Dev builds only: unlock Plus locally to test gated UI. No effect in release builds. */
+export async function activatePlusStub(): Promise<void> {
+  if (!__DEV__) return;
+  await AsyncStorage.setItem(STORAGE_KEYS.plusSubscriptionV1, 'dev-stub');
 }
 
-/** Clear Plus (e.g. sign out or subscription canceled). */
+/** Clear cached Plus state (e.g. sign out). */
 export async function deactivatePlus(): Promise<void> {
   await AsyncStorage.multiRemove([STORAGE_KEYS.plusSubscriptionV1, STORAGE_KEYS.plusEntitlementCacheV1]);
 }

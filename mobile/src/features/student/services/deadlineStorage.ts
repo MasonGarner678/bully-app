@@ -10,7 +10,12 @@ import {
   getDeadlinesRemote,
   updateDeadlineRemote,
 } from '@/services/data/studentService';
+import { flushIfDirty, isRemoteReady, markDirty } from '@/services/sync/remoteReady';
 import { logger } from '@/shared/services/logger';
+
+// Single successful writes never clear the dirty flag; only a full reconcile
+// (flushIfDirty -> syncLocalToRemote) does.
+const SYNC_MODULE = 'deadlineStorage';
 
 export interface Deadline {
   id: string;
@@ -19,22 +24,28 @@ export interface Deadline {
   note?: string;
 }
 
+async function readLocalDeadlines(): Promise<Deadline[]> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.deadlines);
+  if (raw == null) return [];
+  try {
+    const parsed = JSON.parse(raw) as Deadline[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    logger.debug('deadlineStorage.getDeadlines.parseCache', err);
+    return [];
+  }
+}
+
 export async function getDeadlines(): Promise<Deadline[]> {
+  if (!(await isRemoteReady())) return readLocalDeadlines();
+  if (!(await flushIfDirty(SYNC_MODULE, () => syncLocalToRemote(true)))) return readLocalDeadlines();
   try {
     const remote = await getDeadlinesRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.deadlines, JSON.stringify(remote));
     return remote;
   } catch (error) {
     logger.warn('deadlineStorage.getDeadlines', error);
-    const raw = await AsyncStorage.getItem(STORAGE_KEYS.deadlines);
-    if (raw == null) return [];
-    try {
-      const parsed = JSON.parse(raw) as Deadline[];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (err) {
-      logger.debug('deadlineStorage.getDeadlines.parseCache', err);
-      return [];
-    }
+    return readLocalDeadlines();
   }
 }
 
@@ -50,12 +61,14 @@ export async function addDeadline(d: Omit<Deadline, 'id'>): Promise<Deadline> {
   };
   const localNext = [...list, localOne].sort((a, b) => a.dateStr.localeCompare(b.dateStr));
   await setDeadlines(localNext);
+  if (!(await isRemoteReady())) return localOne;
   try {
     const remote = await addDeadlineRemote(d);
     await setDeadlines([...list, remote].sort((a, b) => a.dateStr.localeCompare(b.dateStr)));
     return remote;
   } catch (error) {
     logger.warn('deadlineStorage.addDeadline', error);
+    await markDirty(SYNC_MODULE);
     return localOne;
   }
 }
@@ -67,10 +80,12 @@ export async function updateDeadline(id: string, updates: Partial<Omit<Deadline,
   list[idx] = { ...list[idx], ...updates };
   list.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
   await setDeadlines(list);
+  if (!(await isRemoteReady())) return;
   try {
     await updateDeadlineRemote(id, updates);
   } catch (error) {
     logger.warn('deadlineStorage.updateDeadline', error);
+    await markDirty(SYNC_MODULE);
     // cached offline update only
   }
 }
@@ -79,12 +94,54 @@ export async function deleteDeadline(id: string): Promise<void> {
   const list = await getDeadlines();
   const next = list.filter((x) => x.id !== id);
   await setDeadlines(next);
+  if (!(await isRemoteReady())) return;
   try {
     await deleteDeadlineRemote(id);
   } catch (error) {
     logger.warn('deadlineStorage.deleteDeadline', error);
+    await markDirty(SYNC_MODULE);
     // cached offline delete only
   }
+}
+
+function deadlineSignature(d: Omit<Deadline, 'id'>): string {
+  return JSON.stringify([d.title, d.dateStr, d.note ?? null]);
+}
+
+/**
+ * Make the server match local deadlines. Server rows matching a local deadline (same
+ * title/date/note) are kept, so retries don't duplicate. With `deleteExtras`, server rows
+ * with no local match are deleted (they were deleted or edited locally while unsynced).
+ */
+async function syncLocalToRemote(deleteExtras: boolean): Promise<void> {
+  const local = await readLocalDeadlines();
+  const remote = await getDeadlinesRemote();
+  if (local.length === 0 && (!deleteExtras || remote.length === 0)) return;
+  const unmatched = new Map<string, Deadline[]>();
+  for (const r of remote) {
+    const key = deadlineSignature(r);
+    unmatched.set(key, [...(unmatched.get(key) ?? []), r]);
+  }
+  for (const d of local) {
+    const bucket = unmatched.get(deadlineSignature(d));
+    if (bucket && bucket.length > 0) {
+      bucket.shift();
+      continue;
+    }
+    await addDeadlineRemote({ title: d.title, dateStr: d.dateStr, note: d.note });
+  }
+  if (!deleteExtras) return;
+  for (const bucket of unmatched.values()) {
+    for (const r of bucket) await deleteDeadlineRemote(r.id);
+  }
+}
+
+/**
+ * One-time upload of local deadlines (see services/sync/initialSeed.ts). Throws on failure.
+ * Inserts only (never deletes server rows); deadlines already on the server are skipped.
+ */
+export async function pushLocalToRemote(): Promise<void> {
+  await syncLocalToRemote(false);
 }
 
 export function getDeadlinesForDate(deadlines: Deadline[], dateStr: string): Deadline[] {

@@ -6,6 +6,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ModeId } from '@/shared/data/modes';
+import { getSupabaseClient, isSupabaseConfigured } from '@/services/supabase/client';
 import { logger } from '@/shared/services/logger';
 
 const KEY_PREFIX = '@bully/';
@@ -70,7 +71,56 @@ export const STORAGE_KEYS = {
   bankIntegrationStateV1: `${KEY_PREFIX}bankIntegrationStateV1`,
   /** Cached backend entitlement response for offline fallback */
   plusEntitlementCacheV1: `${KEY_PREFIX}plusEntitlementCacheV1`,
+  /** Gym OS: per-exercise performance records */
+  gymOsPerf: `${KEY_PREFIX}gymOsPerfV1`,
+  /** Gym OS: adaptive workout adjustments */
+  gymOsAdjustments: `${KEY_PREFIX}gymOsAdjV1`,
+  /** Gym OS: recent session log (max 120) */
+  gymOsSessionLog: `${KEY_PREFIX}gymOsLogV1`,
+  /** Gym OS: in-progress workout snapshot */
+  gymOsActiveSession: `${KEY_PREFIX}gymOsActiveV1`,
+  /** Gym: completed workout counter */
+  gymCompletedWorkouts: `${KEY_PREFIX}gymCompletedWorkoutsV1`,
+  /** Gym: workspace (assignments, custom workouts, favorites, recents) */
+  gymWorkspace: `${KEY_PREFIX}gymWorkspaceV2`,
 } as const;
+
+/** Keys written by older builds without the `@bully/` prefix: new key -> legacy key. */
+const LEGACY_KEYS: Partial<Record<string, string>> = {
+  [STORAGE_KEYS.gymOsPerf]: 'bully_gym_os_perf_v1',
+  [STORAGE_KEYS.gymOsAdjustments]: 'bully_gym_os_adj_v1',
+  [STORAGE_KEYS.gymOsSessionLog]: 'bully_gym_os_log_v1',
+  [STORAGE_KEYS.gymOsActiveSession]: 'bully_gym_os_active_v1',
+  [STORAGE_KEYS.gymCompletedWorkouts]: 'bully_gym_completed_workouts_v1',
+  [STORAGE_KEYS.gymWorkspace]: 'bully_gym_workspace_v2',
+};
+
+const legacyMigrations = new Map<string, Promise<void>>();
+
+/**
+ * One-time move of a legacy unprefixed key to its `@bully/` key: if the new key is missing
+ * and the legacy key exists, copy it over; then remove the legacy key. Call before any
+ * read/write of `newKey`. Runs at most once per key per app session.
+ */
+export function migrateLegacyKey(newKey: string): Promise<void> {
+  const legacyKey = LEGACY_KEYS[newKey];
+  if (!legacyKey) return Promise.resolve();
+  let pending = legacyMigrations.get(newKey);
+  if (!pending) {
+    pending = (async () => {
+      const legacy = await AsyncStorage.getItem(legacyKey);
+      if (legacy == null) return;
+      const current = await AsyncStorage.getItem(newKey);
+      if (current == null) await AsyncStorage.setItem(newKey, legacy);
+      await AsyncStorage.removeItem(legacyKey);
+    })().catch((error: unknown) => {
+      legacyMigrations.delete(newKey);
+      logger.warn('storage.migrateLegacyKey', error);
+    });
+    legacyMigrations.set(newKey, pending);
+  }
+  return pending;
+}
 
 export type AppearancePreference = 'light' | 'dark';
 
@@ -266,9 +316,21 @@ export async function setAccountabilityReminderTime(t: string): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.accountabilityReminderTime, t);
 }
 
-/** Remove all @bully/ keys — destructive. */
+/**
+ * Remove all @bully/ keys — destructive. Also signs out of Supabase (local scope) so the
+ * next launch creates a fresh anonymous user instead of pulling the old server data back.
+ */
 export async function clearAllLocalAppData(): Promise<void> {
+  if (isSupabaseConfigured()) {
+    try {
+      const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' });
+      if (error) logger.warn('storage.clearAllLocalAppData.signOut', error);
+    } catch (error) {
+      logger.warn('storage.clearAllLocalAppData.signOut', error);
+    }
+  }
   const keys = await AsyncStorage.getAllKeys();
-  const ours = keys.filter((k) => k.startsWith(KEY_PREFIX));
+  const legacy = new Set(Object.values(LEGACY_KEYS));
+  const ours = keys.filter((k) => k.startsWith(KEY_PREFIX) || legacy.has(k));
   if (ours.length > 0) await AsyncStorage.multiRemove(ours);
 }

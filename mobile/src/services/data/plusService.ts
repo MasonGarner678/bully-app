@@ -47,10 +47,14 @@ export async function getBackendEntitlementState(): Promise<BackendEntitlementSt
 
   const sub = subRes.data;
   const ent = entRes.data;
-  const isPlus =
-    ent?.active === true ||
-    sub?.status === 'active' ||
-    sub?.status === 'trialing';
+  // Both tables are written only by the server (revenuecat-webhook); clients have
+  // select-only access (migration 20261202120000).
+  const entitlementLive =
+    ent?.active === true && (!ent.expires_at || new Date(ent.expires_at).getTime() > Date.now());
+  const subscriptionLive =
+    (sub?.status === 'active' || sub?.status === 'trialing') &&
+    (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
+  const isPlus = entitlementLive || subscriptionLive;
 
   return {
     isPlus,
