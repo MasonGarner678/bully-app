@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from '@/shared/services/storage';
 import { collectAchievementMetrics } from '@/features/streaks/services/achievementMetrics';
 import { getStreak } from '@/features/streaks/services/streakStorage';
 import { notifyAchievementProgressChanged } from '@/features/streaks/services/achievementEvents';
+import { logger } from '@/shared/services/logger';
 
 const RULES: { id: string; title: string; test: (m: Awaited<ReturnType<typeof collectAchievementMetrics>>) => boolean }[] = [
   { id: 'tasks_5', title: '5 tasks logged', test: (m) => m.totalTasksCompleted >= 5 },
@@ -24,7 +25,8 @@ async function loadUnlocked(): Promise<Record<string, string>> {
   if (!raw) return {};
   try {
     return JSON.parse(raw) as Record<string, string>;
-  } catch {
+  } catch (error) {
+    logger.debug('achievementSync.loadUnlocked', error);
     return {};
   }
 }

@@ -5,6 +5,7 @@ import {
   loadCustomStudySetsRemote,
   saveCustomStudySetsRemote,
 } from '@/services/data/studentService';
+import { logger } from '@/shared/services/logger';
 
 function isValidSet(x: unknown): x is CustomStudySet {
   if (!x || typeof x !== 'object') return false;
@@ -36,14 +37,16 @@ export async function loadCustomStudySets(): Promise<CustomStudySet[]> {
     const remote = await loadCustomStudySetsRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.studyContentCustom, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('studyContentStorage.loadCustomStudySets', error);
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.studyContentCustom);
     if (raw == null) return [];
     try {
       const parsed = JSON.parse(raw) as unknown;
       if (!Array.isArray(parsed)) return [];
       return parsed.filter(isValidSet);
-    } catch {
+    } catch (err) {
+      logger.debug('studyContentStorage.loadCustomStudySets.parseCache', err);
       return [];
     }
   }
@@ -53,7 +56,8 @@ export async function saveCustomStudySets(items: CustomStudySet[]): Promise<void
   await AsyncStorage.setItem(STORAGE_KEYS.studyContentCustom, JSON.stringify(items));
   try {
     await saveCustomStudySetsRemote(items);
-  } catch {
+  } catch (error) {
+    logger.warn('studyContentStorage.saveCustomStudySets', error);
     // local cache remains available offline
   }
 }

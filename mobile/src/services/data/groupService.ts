@@ -1,6 +1,7 @@
 import type { Group, GroupActivity, GroupLeaderboardEntry, GroupMember } from '@/shared/types/groupTypes';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { requireAuthenticatedUserId } from '@/services/data/userService';
+import { logger } from '@/shared/services/logger';
 
 export type GroupChallengeKind = 'gym_streak' | 'study_sessions' | 'finance_discipline';
 
@@ -22,7 +23,8 @@ function parseChallengeMeta(description: string | null | undefined): { kind: Gro
     const kind = j.kind ?? 'gym_streak';
     const target = typeof j.target === 'number' && j.target > 0 ? j.target : 7;
     return { kind, target };
-  } catch {
+  } catch (error) {
+    logger.debug('groupService.parseChallengeMeta', error);
     return { kind: 'gym_streak', target: 7 };
   }
 }
@@ -64,7 +66,8 @@ export async function listUserGroups(): Promise<Group[]> {
       });
     }
     return out;
-  } catch {
+  } catch (error) {
+    logger.warn('groupService.listUserGroups', error);
     return [];
   }
 }
@@ -128,7 +131,8 @@ export async function listGroupMembers(groupId: string): Promise<GroupMember[]> 
       avatarUrl: row.profiles?.avatar_uri ?? undefined,
       groupId: row.group_id,
     }));
-  } catch {
+  } catch (error) {
+    logger.warn('groupService.listGroupMembers', error);
     return [];
   }
 }
@@ -151,7 +155,8 @@ export async function listGroupPosts(groupId: string): Promise<GroupActivity[]> 
       message: row.body,
       createdAt: row.created_at,
     }));
-  } catch {
+  } catch (error) {
+    logger.warn('groupService.listGroupPosts', error);
     return [];
   }
 }
@@ -189,7 +194,8 @@ export async function listGroupChallenges(groupId: string): Promise<GroupChallen
         createdBy: row.created_by,
       };
     });
-  } catch {
+  } catch (error) {
+    logger.warn('groupService.listGroupChallenges', error);
     return [];
   }
 }
@@ -272,7 +278,8 @@ export async function leaderboardForChallenge(challengeId: string): Promise<Grou
         streak: 0,
       }))
       .sort((a, b) => b.score - a.score);
-  } catch {
+  } catch (error) {
+    logger.warn('groupService.leaderboardForChallenge', error);
     return [];
   }
 }

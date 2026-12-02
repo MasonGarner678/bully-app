@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from '@/shared/services/logger';
 
 const ANALYTICS_KEY = '@bully/analyticsEventsV1';
 const MAX_EVENTS = 200;
@@ -19,7 +20,8 @@ export async function trackEvent(
     const prev = raw ? ((JSON.parse(raw) as AnalyticsEvent[]) ?? []) : [];
     const next = [...prev, evt].slice(-MAX_EVENTS);
     await AsyncStorage.setItem(ANALYTICS_KEY, JSON.stringify(next));
-  } catch {
+  } catch (error) {
+    logger.debug('analytics.trackEvent', error);
     // non-blocking telemetry
   }
 }

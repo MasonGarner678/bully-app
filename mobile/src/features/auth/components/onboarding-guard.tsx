@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getOnboardingDone } from '@/shared/services/storage';
+import { logger } from '@/shared/services/logger';
 import { theme } from '@/shared/theme/theme';
 
 const { colors } = theme;
@@ -26,6 +27,10 @@ export function OnboardingGuard({ children }: Props) {
       } else {
         setAllowed(true);
       }
+    }).catch((error) => {
+      logger.warn('onboardingGuard.getOnboardingDone', error);
+      if (cancelled) return;
+      setAllowed(true);
     });
     return () => { cancelled = true; };
   }, [router]);

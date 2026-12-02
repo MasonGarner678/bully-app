@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { checkSubscription, type PlusSubscriptionState } from '@/features/plus/services/plusService';
+import { logger } from '@/shared/services/logger';
 
 export function usePlusAccess(): {
   state: PlusSubscriptionState | null;
@@ -15,7 +16,8 @@ export function usePlusAccess(): {
     try {
       const s = await checkSubscription();
       setState(s);
-    } catch {
+    } catch (error) {
+      logger.warn('usePlusAccess.refresh', error);
       setState({ isPlus: false, plan: 'none', renewsAt: null });
     } finally {
       setLoading(false);

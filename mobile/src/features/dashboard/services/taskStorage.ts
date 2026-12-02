@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from '@/shared/services/storage';
 import type { ModeId } from '@/shared/data/modes';
 import { getModeById } from '@/shared/data/modes';
 import { addDaysToDateStr } from '@/features/dashboard/services/taskDateUtils';
+import { logger } from '@/shared/services/logger';
 
 function taskKey(dateStr: string): string {
   return `${STORAGE_KEYS.tasksPrefix}${dateStr}`;
@@ -40,7 +41,8 @@ export async function getTasksForDate(dateStr: string): Promise<Task[] | null> {
     const parsed = JSON.parse(raw) as Task[];
     if (!Array.isArray(parsed)) return null;
     return parsed.map((x) => normalizeTask(x as Task));
-  } catch {
+  } catch (error) {
+    logger.debug('taskStorage.getTasksForDate', error);
     return null;
   }
 }

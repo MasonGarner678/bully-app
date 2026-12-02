@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GymWorkout } from '@/features/gym/data/gymWorkouts';
+import { logger } from '@/shared/services/logger';
 
 const KEY = 'bully_gym_workspace_v2';
 const RECENT_LIMIT = 8;
@@ -91,7 +92,8 @@ function parseState(raw: string | null): GymWorkspaceState {
           ? (parsed.lastSessionSummary as GymLastSessionSummary)
           : null,
     };
-  } catch {
+  } catch (error) {
+    logger.debug('gymWorkspaceStorage.parseState', error);
     return { ...EMPTY_STATE };
   }
 }

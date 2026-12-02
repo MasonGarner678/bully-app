@@ -8,6 +8,7 @@ import { STORAGE_KEYS } from '@/shared/services/storage';
 import { postEdgeFunction } from '@/services/api/edgeClient';
 import { trackEvent } from '@/shared/services/analytics';
 import { getBackendEntitlementState } from '@/services/data/plusService';
+import { logger } from '@/shared/services/logger';
 
 export type PlusPlan = 'none' | 'monthly' | 'yearly';
 
@@ -47,7 +48,8 @@ function parsePersisted(raw: string | null): PlusSubscriptionPersisted | null {
   try {
     const p = JSON.parse(raw) as PlusSubscriptionPersisted;
     return p && typeof p === 'object' ? p : null;
-  } catch {
+  } catch (error) {
+    logger.debug('plusService.parsePersisted', error);
     return null;
   }
 }
@@ -90,7 +92,8 @@ export async function checkSubscription(): Promise<PlusSubscriptionState> {
     );
     await trackEvent('plus_entitlement_backend_ok', { isPlus: backend.isPlus });
     return toState(backendPayload);
-  } catch {
+  } catch (error) {
+    logger.warn('plusService.checkSubscription.backend', error);
     // fall through to edge + cache fallback path
   }
   try {
@@ -113,7 +116,8 @@ export async function checkSubscription(): Promise<PlusSubscriptionState> {
     await AsyncStorage.setItem(STORAGE_KEYS.plusSubscriptionV1, JSON.stringify(payload));
     await trackEvent('plus_entitlement_remote_ok', { isPlus: payload.stripeStatus === 'active' });
     return toState(payload);
-  } catch {
+  } catch (error) {
+    logger.warn('plusService.checkSubscription.edge', error);
     await trackEvent('plus_entitlement_remote_fallback');
     const cachedRaw = await AsyncStorage.getItem(STORAGE_KEYS.plusEntitlementCacheV1);
     const cachedState = toState(parsePersisted(cachedRaw));

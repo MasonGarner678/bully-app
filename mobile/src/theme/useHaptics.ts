@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
+import { logger } from '@/shared/services/logger';
 
 function runIfSupported(fn: () => Promise<void>) {
   if (Platform.OS === 'web') return;
-  void fn().catch(() => {});
+  void fn().catch((error) => logger.debug('useHaptics.runIfSupported', error));
 }
 
 export function useHaptics() {

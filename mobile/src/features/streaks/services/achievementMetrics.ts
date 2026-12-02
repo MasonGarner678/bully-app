@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
 import { getStreak } from '@/features/streaks/services/streakStorage';
+import { logger } from '@/shared/services/logger';
 
 export type AchievementMetrics = {
   totalTasksCompleted: number;
@@ -21,7 +22,8 @@ async function countCompletedTasks(): Promise<number> {
       if (Array.isArray(tasks)) {
         completed += tasks.filter((t) => t.completed).length;
       }
-    } catch {
+    } catch (error) {
+      logger.debug('achievementMetrics.countCompletedTasks', error);
       /* skip corrupt day */
     }
   }

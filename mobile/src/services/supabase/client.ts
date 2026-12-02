@@ -10,6 +10,11 @@ export const supabaseUrl = extra?.supabaseUrl ?? process.env.EXPO_PUBLIC_SUPABAS
 export const supabaseAnonKey =
   extra?.supabaseAnonKey ?? process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
+/** True when the Supabase env vars are set. Backend calls are skipped when false. */
+export function isSupabaseConfigured(): boolean {
+  return Boolean(supabaseUrl && supabaseAnonKey);
+}
+
 export function assertSupabaseEnv(): { url: string; anonKey: string } {
   if (!supabaseUrl) {
     throw new Error(
@@ -40,4 +45,6 @@ export function getSupabaseClient(): SupabaseClient {
   return supabaseClient;
 }
 
-export const supabase = getSupabaseClient();
+// No eager `export const supabase = getSupabaseClient()`: creating the client at import
+// time threw when env vars were missing and crashed every screen that imports a storage
+// module. Callers use getSupabaseClient() inside their own try/catch.

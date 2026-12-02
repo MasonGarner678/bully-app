@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
 import type { ShoppingListItem, ShoppingListCategory, ShoppingNeedKind, ShoppingPriority } from '@/features/finance/types/shoppingList';
+import { logger } from '@/shared/services/logger';
 
 const VALID_CATEGORIES = new Set<string>([
   'groceries',
@@ -70,7 +71,8 @@ export async function loadShoppingList(): Promise<ShoppingListItem[]> {
       if (n) out.push(n);
     }
     return out;
-  } catch {
+  } catch (error) {
+    logger.debug('shoppingListStorage.loadShoppingList', error);
     return [];
   }
 }

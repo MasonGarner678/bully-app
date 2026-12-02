@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import { logger } from '@/shared/services/logger';
 
 export type ShoppingTripState = {
   /** User goal for this trip (optional). */
@@ -21,7 +22,8 @@ export async function loadShoppingTrip(): Promise<ShoppingTripState> {
     if (isNum(p.targetTotal) && p.targetTotal >= 0) out.targetTotal = p.targetTotal;
     if (isNum(p.actualTotal) && p.actualTotal >= 0) out.actualTotal = p.actualTotal;
     return out;
-  } catch {
+  } catch (error) {
+    logger.debug('shoppingTripStorage.loadShoppingTrip', error);
     return {};
   }
 }

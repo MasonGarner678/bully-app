@@ -5,6 +5,7 @@
 
 import { postEdgeFunction } from '@/services/api/edgeClient';
 import { getSupabaseClient } from '@/services/supabase/client';
+import { logger } from '@/shared/services/logger';
 
 export type AiMode = 'gym' | 'money' | 'school';
 
@@ -27,7 +28,8 @@ async function logAiEvent(mode: AiMode, eventType: string, payload: Record<strin
       event_type: eventType,
       payload,
     });
-  } catch {
+  } catch (error) {
+    logger.warn('aiService.logAiEvent', error);
     // non-fatal
   }
 }
