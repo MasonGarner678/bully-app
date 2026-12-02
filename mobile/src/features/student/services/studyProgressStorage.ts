@@ -8,7 +8,12 @@ import {
   getStudySessionsMap as getStudySessionsMapRemote,
   recordStudySessionRemote,
 } from '@/services/data/studentService';
+import { flushIfDirty, isDirty, isRemoteReady, markDirty } from '@/services/sync/remoteReady';
 import { logger } from '@/shared/services/logger';
+
+// Insert-style writes: a single successful insert never clears the dirty flag;
+// only a full pushLocalToRemote (via flushIfDirty) does.
+const SYNC_MODULE = 'studyProgressStorage';
 
 export interface DayStudyData {
   sessions: number;
@@ -17,29 +22,35 @@ export interface DayStudyData {
 
 export type StudySessionsMap = Record<string, DayStudyData>;
 
+async function readLocalStudySessions(): Promise<StudySessionsMap> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.studySessions);
+  if (raw == null) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, { sessions?: number; lastMethodId?: string }>;
+    const out: StudySessionsMap = {};
+    for (const [date, data] of Object.entries(parsed)) {
+      out[date] = {
+        sessions: typeof data.sessions === 'number' ? data.sessions : 0,
+        lastMethodId: data.lastMethodId,
+      };
+    }
+    return out;
+  } catch (err) {
+    logger.debug('studyProgressStorage.getStudySessions.parseCache', err);
+    return {};
+  }
+}
+
 export async function getStudySessions(): Promise<StudySessionsMap> {
+  if (!(await isRemoteReady())) return readLocalStudySessions();
+  if (!(await flushIfDirty(SYNC_MODULE, pushLocalToRemote))) return readLocalStudySessions();
   try {
     const remote = await getStudySessionsMapRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
     return remote;
   } catch (error) {
     logger.warn('studyProgressStorage.getStudySessions', error);
-    const raw = await AsyncStorage.getItem(STORAGE_KEYS.studySessions);
-    if (raw == null) return {};
-    try {
-      const parsed = JSON.parse(raw) as Record<string, { sessions?: number; lastMethodId?: string }>;
-      const out: StudySessionsMap = {};
-      for (const [date, data] of Object.entries(parsed)) {
-        out[date] = {
-          sessions: typeof data.sessions === 'number' ? data.sessions : 0,
-          lastMethodId: data.lastMethodId,
-        };
-      }
-      return out;
-    } catch (err) {
-      logger.debug('studyProgressStorage.getStudySessions.parseCache', err);
-      return {};
-    }
+    return readLocalStudySessions();
   }
 }
 
@@ -57,13 +68,35 @@ export async function recordStudySession(
     },
   };
   await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(next));
+  if (!(await isRemoteReady())) return next;
   try {
     const remote = await recordStudySessionRemote(dateStr, methodId);
+    // Don't let the server copy overwrite local changes that haven't synced yet.
+    if (await isDirty(SYNC_MODULE)) return next;
     await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
     return remote;
   } catch (error) {
     logger.warn('studyProgressStorage.recordStudySession', error);
+    await markDirty(SYNC_MODULE);
     return next;
+  }
+}
+
+/**
+ * One-time upload of local study sessions (see services/sync/initialSeed.ts). Throws on failure.
+ * The server stores one row per session, so only the per-day shortfall versus the server is
+ * inserted; a retried seed after a partial failure doesn't double-count.
+ */
+export async function pushLocalToRemote(): Promise<void> {
+  const local = await readLocalStudySessions();
+  const dates = Object.keys(local).filter((d) => local[d].sessions > 0);
+  if (dates.length === 0) return;
+  const remote = await getStudySessionsMapRemote();
+  for (const dateStr of dates) {
+    const missing = local[dateStr].sessions - (remote[dateStr]?.sessions ?? 0);
+    for (let i = 0; i < missing; i += 1) {
+      await recordStudySessionRemote(dateStr, local[dateStr].lastMethodId);
+    }
   }
 }
 

@@ -12,9 +12,11 @@ import {
   type IncomeEntry,
   type SubscriptionEntry,
   BUILTIN_FINANCE_CATEGORIES,
-  newId,
 } from '@/features/finance/types/finance';
+import { clearDirty, flushIfDirty, isRemoteReady, markDirty } from '@/services/sync/remoteReady';
 import { logger } from '@/shared/services/logger';
+
+const SYNC_MODULE = 'financeStorage';
 
 const EMPTY_STREAK: FinanceStreakState = {
   current: 0,
@@ -36,59 +38,6 @@ function defaultState(): FinanceState {
       no_overspend: { kind: 'no_overspend', current: 0, longest: 0, lastDate: null },
     },
   };
-}
-
-/** Light demo data when storage is empty — easy to clear by deleting app data. */
-function seedMockState(): FinanceState {
-  const base = defaultState();
-  const today = new Date();
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const d0 = new Date(today);
-  d0.setDate(d0.getDate() - 1);
-  const d1 = new Date(today);
-  d1.setDate(d1.getDate() - 3);
-
-  base.budget.monthlyTotal = 2800;
-  base.expenses = [
-    {
-      id: newId(),
-      amount: 48.5,
-      categoryId: 'food',
-      description: 'Groceries',
-      date: iso(today),
-      tag: 'need',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: newId(),
-      amount: 62,
-      categoryId: 'gas',
-      date: iso(d0),
-      tag: 'need',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: newId(),
-      amount: 29.99,
-      categoryId: 'entertainment',
-      description: 'Streaming',
-      date: iso(d1),
-      tag: 'want',
-      createdAt: new Date().toISOString(),
-    },
-  ];
-  base.income = [
-    {
-      id: newId(),
-      amount: 1200,
-      source: 'Paycheck',
-      date: iso(d0),
-      createdAt: new Date().toISOString(),
-    },
-  ];
-  base.streak = { current: 2, longest: 5, lastActivityDate: iso(today) };
-  base.subscriptions = [];
-  return base;
 }
 
 function parseState(raw: string): FinanceState {
@@ -153,31 +102,81 @@ function isValidSubscription(s: unknown): s is SubscriptionEntry {
   );
 }
 
+async function readLocalFinanceState(): Promise<FinanceState> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
+  if (raw == null) {
+    // First run: start empty (never demo data; it would be treated as the user's real data).
+    const initial = defaultState();
+    await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(initial));
+    return initial;
+  }
+  return parseState(raw);
+}
+
 export async function getFinanceState(): Promise<FinanceState> {
+  if (!(await isRemoteReady())) return readLocalFinanceState();
+  // Unsynced local changes: upload the full local state (even if it equals the defaults).
+  const flushed = await flushIfDirty(SYNC_MODULE, async () =>
+    setFinanceStateRemote(await readLocalFinanceState())
+  );
+  if (!flushed) return readLocalFinanceState();
   try {
     const remote = await getFinanceStateRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(remote));
     return remote;
   } catch (error) {
     logger.warn('financeStorage.getFinanceState', error);
-    const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
-    if (raw == null) {
-      const initial = seedMockState();
-      await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(initial));
-      return initial;
-    }
-    return parseState(raw);
+    return readLocalFinanceState();
   }
 }
 
 export async function setFinanceState(state: FinanceState): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(state));
+  if (!(await isRemoteReady())) return;
   try {
     await setFinanceStateRemote(state);
+    await clearDirty(SYNC_MODULE);
   } catch (error) {
     logger.warn('financeStorage.setFinanceState', error);
+    await markDirty(SYNC_MODULE);
     // cache remains available for offline fallback
   }
+}
+
+/**
+ * Older builds wrote demo entries (seedMockState) as a new user's data on first run.
+ * Strip them before uploading, but only when the full demo set is still intact
+ * (all four entries, created together), so real user entries are never touched.
+ */
+function withoutLegacyDemoEntries(state: FinanceState): FinanceState {
+  const demoExpense = (e: ExpenseEntry) =>
+    (e.amount === 48.5 && e.categoryId === 'food' && e.description === 'Groceries' && e.tag === 'need') ||
+    (e.amount === 62 && e.categoryId === 'gas' && e.description === undefined && e.tag === 'need') ||
+    (e.amount === 29.99 && e.categoryId === 'entertainment' && e.description === 'Streaming' && e.tag === 'want');
+  const demoIncome = (i: IncomeEntry) => i.amount === 1200 && i.source === 'Paycheck';
+
+  const expenses = state.expenses.filter(demoExpense);
+  const income = state.income.filter(demoIncome);
+  if (expenses.length !== 3 || income.length !== 1) return state;
+  const times = [...expenses, ...income].map((x) => new Date(x.createdAt).getTime());
+  if (times.some((t) => !Number.isFinite(t)) || Math.max(...times) - Math.min(...times) > 5000) {
+    return state;
+  }
+  const demoIds = new Set([...expenses, ...income].map((x) => x.id));
+  return {
+    ...state,
+    expenses: state.expenses.filter((e) => !demoIds.has(e.id)),
+    income: state.income.filter((i) => !demoIds.has(i.id)),
+  };
+}
+
+/** One-time upload of local finance state (see services/sync/initialSeed.ts). Throws on failure. */
+export async function pushLocalToRemote(): Promise<void> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
+  if (raw == null) return;
+  const state = withoutLegacyDemoEntries(parseState(raw));
+  if (JSON.stringify(state) === JSON.stringify(defaultState())) return;
+  await setFinanceStateRemote(state);
 }
 
 /** Advance streak if this is the first qualifying action today. */
