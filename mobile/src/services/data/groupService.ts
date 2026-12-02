@@ -85,12 +85,8 @@ export async function createGroup(name: string, description?: string): Promise<G
     .select('id,name,description')
     .single();
   if (error) throw error;
-  const { error: mErr } = await supabase.from('group_members').insert({
-    group_id: data.id,
-    user_id: userId,
-    role: 'owner',
-  });
-  if (mErr) throw mErr;
+  // The owner's membership row is created server-side by the on_group_created_add_owner
+  // trigger; clients can only ever join as 'member'.
   return {
     id: data.id,
     name: data.name,
