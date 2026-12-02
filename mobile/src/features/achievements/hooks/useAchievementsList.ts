@@ -20,6 +20,7 @@ import {
   type AchievementMetrics,
 } from '@/features/streaks/services/achievementMetrics';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import { logger } from '@/shared/services/logger';
 
 export type AchievementUiItem = AchievementCatalogEntry & {
   /** Current metric value vs. `target`. */
@@ -44,7 +45,8 @@ async function loadUnlockedMap(): Promise<Record<string, string>> {
   if (!raw) return {};
   try {
     return JSON.parse(raw) as Record<string, string>;
-  } catch {
+  } catch (error) {
+    logger.debug('useAchievementsList.loadUnlockedMap', error);
     return {};
   }
 }

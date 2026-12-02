@@ -8,6 +8,7 @@ import {
   getStudySessionsMap as getStudySessionsMapRemote,
   recordStudySessionRemote,
 } from '@/services/data/studentService';
+import { logger } from '@/shared/services/logger';
 
 export interface DayStudyData {
   sessions: number;
@@ -21,7 +22,8 @@ export async function getStudySessions(): Promise<StudySessionsMap> {
     const remote = await getStudySessionsMapRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('studyProgressStorage.getStudySessions', error);
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.studySessions);
     if (raw == null) return {};
     try {
@@ -34,7 +36,8 @@ export async function getStudySessions(): Promise<StudySessionsMap> {
         };
       }
       return out;
-    } catch {
+    } catch (err) {
+      logger.debug('studyProgressStorage.getStudySessions.parseCache', err);
       return {};
     }
   }
@@ -58,7 +61,8 @@ export async function recordStudySession(
     const remote = await recordStudySessionRemote(dateStr, methodId);
     await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('studyProgressStorage.recordStudySession', error);
     return next;
   }
 }

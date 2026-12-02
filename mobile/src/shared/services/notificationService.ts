@@ -14,6 +14,7 @@ import {
   getNotificationPrefs,
   STORAGE_KEYS,
 } from '@/shared/services/storage';
+import { logger } from '@/shared/services/logger';
 
 const ANDROID_CHANNEL = 'bully-reminders';
 
@@ -144,7 +145,7 @@ async function scheduleDailyAt(
   body: string
 ): Promise<void> {
   const channelId = await androidChannelId();
-  await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(identifier).catch((error) => logger.debug('notificationService.scheduleDailyAt', error));
   await Notifications.scheduleNotificationAsync({
     identifier,
     content: {
@@ -191,7 +192,7 @@ export async function cancelAllBullyScheduled(): Promise<void> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   for (const n of all) {
     if (n.identifier.startsWith('bully-')) {
-      await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
+      await Notifications.cancelScheduledNotificationAsync(n.identifier).catch((error) => logger.debug('notificationService.cancelAllBullyScheduled', error));
     }
   }
 }
@@ -201,7 +202,7 @@ export async function scheduleMorning(): Promise<void> {
   if (!(await isUsable())) return;
   const prefs = await getNotificationPrefs();
   if (!prefs.morning) {
-    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.morning).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.morning).catch((error) => logger.debug('notificationService.scheduleMorning', error));
     return;
   }
   const intensity = await getBullyIntensity();
@@ -220,7 +221,7 @@ export async function scheduleMidday(): Promise<void> {
   if (!(await isUsable())) return;
   const prefs = await getNotificationPrefs();
   if (!prefs.missedDay) {
-    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.midday).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.midday).catch((error) => logger.debug('notificationService.scheduleMidday', error));
     return;
   }
   const intensity = await getBullyIntensity();
@@ -239,7 +240,7 @@ export async function scheduleEvening(): Promise<void> {
   if (!(await isUsable())) return;
   const prefs = await getNotificationPrefs();
   if (!prefs.missedDay) {
-    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.evening).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.evening).catch((error) => logger.debug('notificationService.scheduleEvening', error));
     return;
   }
   const intensity = await getBullyIntensity();
@@ -258,7 +259,7 @@ export async function scheduleStudy(): Promise<void> {
   if (!(await isUsable())) return;
   const prefs = await getNotificationPrefs();
   if (!prefs.study) {
-    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.study).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.study).catch((error) => logger.debug('notificationService.scheduleStudy', error));
     return;
   }
   const intensity = pickIntensity(await getBullyIntensity());
@@ -277,7 +278,7 @@ export async function scheduleRandom(): Promise<void> {
   if (!(await isUsable())) return;
   const prefs = await getNotificationPrefs();
   if (!prefs.random) {
-    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.random).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.random).catch((error) => logger.debug('notificationService.scheduleRandom', error));
     return;
   }
 
@@ -302,7 +303,7 @@ export async function scheduleRandom(): Promise<void> {
     fire = new Date(lo + Math.random() * Math.max(60_000, hi - lo));
   }
 
-  await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.random).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(NOTIF_ID.random).catch((error) => logger.debug('notificationService.scheduleRandom', error));
   await Notifications.scheduleNotificationAsync({
     identifier: NOTIF_ID.random,
     content: { title: 'Bully', body, sound: true },
@@ -368,12 +369,12 @@ export async function notifyStreakAtRiskEvening(input: {
   const prefs = await getNotificationPrefs();
   if (!prefs.streakWarning) {
     const id = `bully-streak-risk-${input.todayStr}`;
-    await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(id).catch((error) => logger.debug('notificationService.notifyStreakAtRiskEvening', error));
     return;
   }
   const { todayStr, streakCurrent, lastFullDayDate, completionRate, totalTasks } = input;
   const id = `bully-streak-risk-${todayStr}`;
-  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(id).catch((error) => logger.debug('notificationService.notifyStreakAtRiskEvening', error));
 
   const atRisk =
     streakCurrent > 0 && lastFullDayDate !== todayStr && totalTasks > 0 && completionRate < 100;
@@ -454,7 +455,7 @@ export async function scheduleDeadlineReminder(input: {
 }): Promise<void> {
   if (!(await isUsable())) return;
   const id = `${DEADLINE_PREFIX}${input.deadlineId}`;
-  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(id).catch((error) => logger.debug('notificationService.scheduleDeadlineReminder', error));
   const due = new Date(`${input.dueDateStr}T12:00:00`);
   const fire = new Date(due);
   fire.setDate(fire.getDate() - 1);
@@ -474,7 +475,7 @@ export async function scheduleDeadlineReminder(input: {
 
 export async function cancelDeadlineReminder(deadlineId: string): Promise<void> {
   if (Platform.OS === 'web') return;
-  await Notifications.cancelScheduledNotificationAsync(`${DEADLINE_PREFIX}${deadlineId}`).catch(() => {});
+  await Notifications.cancelScheduledNotificationAsync(`${DEADLINE_PREFIX}${deadlineId}`).catch((error) => logger.debug('notificationService.cancelDeadlineReminder', error));
 }
 
 /** Generic nudge when today’s mission loop is still empty (evening). */

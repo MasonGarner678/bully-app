@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
 import type { BankIntegrationState, BankTransaction } from '@/shared/services/bank/types';
+import { logger } from '@/shared/services/logger';
 
 function defaultBankState(): BankIntegrationState {
   return {
@@ -51,7 +52,8 @@ function parseState(raw: string): BankIntegrationState {
       base.categoryOverrides = { ...parsed.categoryOverrides };
     }
     return base;
-  } catch {
+  } catch (error) {
+    logger.debug('bankStorage.parseState', error);
     return defaultBankState();
   }
 }

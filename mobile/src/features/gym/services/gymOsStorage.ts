@@ -9,6 +9,7 @@ import {
   saveExercisePerformancesRemote,
   saveWorkoutAdjustmentsRemote,
 } from '@/services/data/gymService';
+import { logger } from '@/shared/services/logger';
 
 const KEY_PERF = 'bully_gym_os_perf_v1';
 const KEY_ADJ = 'bully_gym_os_adj_v1';
@@ -45,7 +46,8 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.readJson', error);
     return fallback;
   }
 }
@@ -59,7 +61,8 @@ export async function loadExercisePerformances(): Promise<Record<string, Exercis
     const remote = await loadExercisePerformancesRemote();
     await writeJson(KEY_PERF, remote);
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.loadExercisePerformances', error);
     return readJson(KEY_PERF, {});
   }
 }
@@ -70,7 +73,8 @@ export async function saveExercisePerformances(
   await writeJson(KEY_PERF, map);
   try {
     await saveExercisePerformancesRemote(map);
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.saveExercisePerformances', error);
     // local cache remains available offline
   }
 }
@@ -80,7 +84,8 @@ export async function loadWorkoutAdjustments(): Promise<Record<string, WorkoutAd
     const remote = await loadWorkoutAdjustmentsRemote();
     await writeJson(KEY_ADJ, remote);
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.loadWorkoutAdjustments', error);
     return readJson(KEY_ADJ, {});
   }
 }
@@ -91,7 +96,8 @@ export async function saveWorkoutAdjustments(
   await writeJson(KEY_ADJ, map);
   try {
     await saveWorkoutAdjustmentsRemote(map);
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.saveWorkoutAdjustments', error);
     // local cache remains available offline
   }
 }
@@ -101,7 +107,8 @@ export async function loadSessionLogs(): Promise<SessionLogEntry[]> {
     const remote = await loadSessionLogsRemote();
     await writeJson(KEY_LOG, remote);
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.loadSessionLogs', error);
     const list = await readJson<SessionLogEntry[]>(KEY_LOG, []);
     return Array.isArray(list) ? list.slice(-120) : [];
   }
@@ -113,7 +120,8 @@ export async function appendSessionLog(entry: SessionLogEntry): Promise<void> {
   await writeJson(KEY_LOG, cur.slice(-120));
   try {
     await appendSessionLogRemote(entry);
-  } catch {
+  } catch (error) {
+    logger.warn('gymOsStorage.appendSessionLog', error);
     // local cache remains available offline
   }
 }

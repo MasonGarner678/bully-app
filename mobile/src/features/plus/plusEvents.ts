@@ -1,5 +1,7 @@
 /** TODO: Typed plus prompt bus + analytics when Plus prompts expand. */
 
+import { logger } from '@/shared/services/logger';
+
 export type PlusPromptTrigger = 'streak_break' | 'seven_day' | (string & {});
 
 type Listener = (trigger: PlusPromptTrigger) => void;
@@ -9,7 +11,8 @@ export function emitPlusPrompt(trigger: PlusPromptTrigger): void {
   listeners.forEach((fn) => {
     try {
       fn(trigger);
-    } catch {
+    } catch (error) {
+      logger.warn('plusEvents.emitPlusPrompt', error);
       /* noop */
     }
   });

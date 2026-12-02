@@ -10,6 +10,7 @@ import {
   getDeadlinesRemote,
   updateDeadlineRemote,
 } from '@/services/data/studentService';
+import { logger } from '@/shared/services/logger';
 
 export interface Deadline {
   id: string;
@@ -23,13 +24,15 @@ export async function getDeadlines(): Promise<Deadline[]> {
     const remote = await getDeadlinesRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.deadlines, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('deadlineStorage.getDeadlines', error);
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.deadlines);
     if (raw == null) return [];
     try {
       const parsed = JSON.parse(raw) as Deadline[];
       return Array.isArray(parsed) ? parsed : [];
-    } catch {
+    } catch (err) {
+      logger.debug('deadlineStorage.getDeadlines.parseCache', err);
       return [];
     }
   }
@@ -51,7 +54,8 @@ export async function addDeadline(d: Omit<Deadline, 'id'>): Promise<Deadline> {
     const remote = await addDeadlineRemote(d);
     await setDeadlines([...list, remote].sort((a, b) => a.dateStr.localeCompare(b.dateStr)));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('deadlineStorage.addDeadline', error);
     return localOne;
   }
 }
@@ -65,7 +69,8 @@ export async function updateDeadline(id: string, updates: Partial<Omit<Deadline,
   await setDeadlines(list);
   try {
     await updateDeadlineRemote(id, updates);
-  } catch {
+  } catch (error) {
+    logger.warn('deadlineStorage.updateDeadline', error);
     // cached offline update only
   }
 }
@@ -76,7 +81,8 @@ export async function deleteDeadline(id: string): Promise<void> {
   await setDeadlines(next);
   try {
     await deleteDeadlineRemote(id);
-  } catch {
+  } catch (error) {
+    logger.warn('deadlineStorage.deleteDeadline', error);
     // cached offline delete only
   }
 }

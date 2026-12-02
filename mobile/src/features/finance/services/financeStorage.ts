@@ -14,6 +14,7 @@ import {
   BUILTIN_FINANCE_CATEGORIES,
   newId,
 } from '@/features/finance/types/finance';
+import { logger } from '@/shared/services/logger';
 
 const EMPTY_STREAK: FinanceStreakState = {
   current: 0,
@@ -116,7 +117,8 @@ function parseState(raw: string): FinanceState {
     }
     if (p.miniStreaks && typeof p.miniStreaks === 'object') merged.miniStreaks = p.miniStreaks;
     return merged;
-  } catch {
+  } catch (error) {
+    logger.debug('financeStorage.parseState', error);
     return defaultState();
   }
 }
@@ -156,7 +158,8 @@ export async function getFinanceState(): Promise<FinanceState> {
     const remote = await getFinanceStateRemote();
     await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('financeStorage.getFinanceState', error);
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.financeState);
     if (raw == null) {
       const initial = seedMockState();
@@ -171,7 +174,8 @@ export async function setFinanceState(state: FinanceState): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(state));
   try {
     await setFinanceStateRemote(state);
-  } catch {
+  } catch (error) {
+    logger.warn('financeStorage.setFinanceState', error);
     // cache remains available for offline fallback
   }
 }

@@ -8,6 +8,7 @@ import type { StreakStats } from '@/shared/data/mock';
 import { notifyAchievementProgressChanged } from '@/features/streaks/services/achievementEvents';
 import { STORAGE_KEYS } from '@/shared/services/storage';
 import { getStreak as getRemoteStreak, upsertStreak } from '@/services/data/userService';
+import { logger } from '@/shared/services/logger';
 
 const DEFAULT_STREAK: StreakStats = {
   current: 0,
@@ -20,7 +21,8 @@ export async function getStreak(): Promise<StreakStats> {
     const remote = await getRemoteStreak('discipline');
     await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(remote));
     return remote;
-  } catch {
+  } catch (error) {
+    logger.warn('streakStorage.getStreak', error);
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.streak);
     if (raw == null) return { ...DEFAULT_STREAK };
     try {
@@ -31,7 +33,8 @@ export async function getStreak(): Promise<StreakStats> {
         lastCompletedDate: parsed.lastCompletedDate ?? null,
         groupId: parsed.groupId,
       };
-    } catch {
+    } catch (err) {
+      logger.debug('streakStorage.getStreak.parseCache', err);
       return { ...DEFAULT_STREAK };
     }
   }
@@ -41,7 +44,8 @@ export async function setStreak(stats: StreakStats): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(stats));
   try {
     await upsertStreak('discipline', stats);
-  } catch {
+  } catch (error) {
+    logger.warn('streakStorage.setStreak', error);
     // local cache remains available offline
   }
   notifyAchievementProgressChanged();

@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppearance } from '@/shared/contexts/AppearanceContext';
 import { theme } from '@/shared/theme/theme';
+import { logger } from '@/shared/services/logger';
 
 const { spacing, borderRadius, typography } = theme;
 
@@ -39,7 +40,7 @@ export function AchievementUnlockToast({ payload, onDismiss }: Props) {
       payload.variant === 'unlock'
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Warning
-    ).catch(() => {});
+    ).catch((error) => logger.debug('achievementUnlockToast.haptics', error));
 
     Animated.parallel([
       Animated.timing(opacity, {

@@ -23,8 +23,9 @@ import { AppearanceProvider, useAppearance } from '@/shared/contexts/AppearanceC
 import { NotificationBootstrap } from '@/shared/components/NotificationBootstrap';
 import { PlusPromptHost } from '@/features/plus/components/PlusPromptHost';
 import { ThemeProvider } from '@/theme';
+import { logger } from '@/shared/services/logger';
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.preventAutoHideAsync().catch((error) => logger.debug('rootLayout.preventSplashAutoHide', error));
 
 function RootNavigation() {
   const { palette, isDark } = useAppearance();
@@ -54,7 +55,6 @@ function RootNavigation() {
             contentStyle: { backgroundColor: palette.background },
           }}
         >
-          <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="onboarding" options={{ presentation: 'card' }} />
           <Stack.Screen name="modes" options={{ presentation: 'card' }} />
@@ -85,7 +85,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync().catch(() => {});
+      SplashScreen.hideAsync().catch((error) => logger.debug('rootLayout.hideSplash', error));
     }
   }, [fontsLoaded, fontError]);
 

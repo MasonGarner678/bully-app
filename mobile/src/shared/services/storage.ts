@@ -6,6 +6,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ModeId } from '@/shared/data/modes';
+import { logger } from '@/shared/services/logger';
 
 const KEY_PREFIX = '@bully/';
 
@@ -168,7 +169,8 @@ function parseNotificationPrefs(raw: string | null): NotificationPrefs {
       study: typeof p.study === 'boolean' ? p.study : DEFAULT_NOTIFICATION_PREFS.study,
       gym: typeof p.gym === 'boolean' ? p.gym : DEFAULT_NOTIFICATION_PREFS.gym,
     };
-  } catch {
+  } catch (error) {
+    logger.debug('storage.parseNotificationPrefs', error);
     return { ...DEFAULT_NOTIFICATION_PREFS };
   }
 }

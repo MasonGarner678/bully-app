@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { savePushToken } from '@/services/data/userService';
+import { logger } from '@/shared/services/logger';
 
 /**
  * Registers Expo push token with Supabase when notification permission is granted.
@@ -18,7 +19,8 @@ export async function registerExpoPushTokenWithBackend(): Promise<void> {
       projectId ? { projectId } : undefined
     );
     await savePushToken(token.data, Platform.OS === 'ios' ? 'ios' : 'android');
-  } catch {
+  } catch (error) {
+    logger.warn('pushRegistration.registerExpoPushTokenWithBackend', error);
     // Missing project id in dev / simulator — non-fatal
   }
 }

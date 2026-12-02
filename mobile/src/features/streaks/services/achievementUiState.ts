@@ -2,6 +2,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '@/shared/services/storage';
+import { logger } from '@/shared/services/logger';
 
 const STICKER_TOTAL = 12;
 const TROPHY_TOTAL = 6;
@@ -22,7 +23,8 @@ export async function loadAchievementDashboardState(): Promise<AchievementDashbo
     try {
       const map = JSON.parse(raw) as Record<string, string>;
       unlockedCount = Object.keys(map).length;
-    } catch {
+    } catch (error) {
+      logger.debug('achievementUiState.loadAchievementDashboardState', error);
       unlockedCount = 0;
     }
   }

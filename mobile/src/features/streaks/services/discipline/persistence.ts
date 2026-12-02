@@ -7,6 +7,7 @@ import { notifyAchievementProgressChanged } from '@/features/streaks/services/ac
 import { STORAGE_KEYS } from '@/shared/services/storage';
 import type { DisciplineDayMeta, DisciplineStateV1 } from '@/features/streaks/services/discipline/types';
 import { DEFAULT_DISCIPLINE_STATE } from '@/features/streaks/services/discipline/types';
+import { logger } from '@/shared/services/logger';
 
 const MAX_CHECKIN_DATES = 120;
 
@@ -29,7 +30,8 @@ function parseState(raw: string): DisciplineStateV1 {
           : {},
     };
     return merged;
-  } catch {
+  } catch (error) {
+    logger.debug('disciplinePersistence.parseState', error);
     return { ...DEFAULT_DISCIPLINE_STATE };
   }
 }
