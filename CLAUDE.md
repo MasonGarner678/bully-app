@@ -40,8 +40,16 @@ There are no tests yet. When adding logic to a service, add a test once the Jest
 - Every table has RLS enabled. Clients must never be able to write `entitlements` or `subscriptions` (Plus status must come from the server or a store webhook).
 - Do not commit to `main`; work on a branch and open a PR.
 
+## Founder infrastructure preferences (see `docs/adr/`)
+
+- Supabase-native first (Postgres + RLS, Auth, Edge Functions); adopt other Supabase services or third parties only when a feature needs them (ADR 0001).
+- Auth: anonymous-first, upgraded in place (same user id) to email OTP / Apple / Google; sensitive financial features require a permanent account, enforced server-side via the `is_anonymous` JWT claim; encrypted session storage; CAPTCHA + Auth rate limits (ADR 0003).
+- Environments: local Supabase CLI → staging (Bully Alpha `xjgzmxgbbwcwadzrnwff`) → production (created at launch). Bully and PlugdIN are separate projects (ADR 0002).
+- Supabase MCP: use the project-scoped read-only server in `.mcp.json`.
+- **Ask the founder first, every time**, before: touching any PlugdIN project; restoring/creating/pausing projects or other paid resources; applying or pushing migrations to a hosted project; write SQL; deploying functions or setting secrets; changing dashboard/Auth settings; printing credentials.
+
 ## Known gaps (do not "fix" silently; they need a product decision)
 
-- No authentication yet, so every Supabase call fails and the app runs on local data.
+- Anonymous auth only (Phase 2); permanent-account upgrade, secure session storage and account deletion are Phase 3 (ADR 0003). Bully Alpha is paused, so the app runs on local data.
 - No purchase flow for Plus; the IAP provider is undecided.
 - The edge backend (`EXPO_PUBLIC_API_URL`: AI, Plaid, Plus status) is not in this repo.
