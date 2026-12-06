@@ -383,3 +383,74 @@ Cowork suits the non-code work: the PRD and roadmap, paywall copy and insult-int
 11. Then the incremental work: theme consolidation, splitting the 1,000+ line screens, the a11y pass, an intensity-aware messaging engine and streak saves.
 
 *No recommendation in this report has been implemented. This report is for founder review.*
+
+---
+
+## 11. Addendum (2026-12-02): founder infrastructure requirements
+
+*Phases 1 and 2 were implemented after this report (PRs #1 and #2). This addendum folds in the founder's Supabase and auth preferences. The decisions are recorded in `docs/adr/`.*
+
+### What was found (read-only)
+
+- **[F] Organization and plan.** Bully Alpha (`xjgzmxgbbwcwadzrnwff`, paused) is in the **same Pro organization** as PlugdIN. That organization holds one active PlugdIN project and one paused one.
+  - The projects are already separate, but billing is shared.
+  - The Pro plan's $10 compute credit is used by the active PlugdIN project, so **restoring Bully Alpha adds about $10 a month** while it is active.
+- **[F] Supabase MCP access is account-wide and can write.** It can see PlugdIN and has tools that apply migrations, deploy functions and restore projects.
+  - This conflicts with the "project-scoped, read-only" requirement.
+  - Fix: added `.mcp.json`, pinned to Bully Alpha with `read_only=true`.
+  - The account-wide connector should be disabled for Bully sessions. That is the founder's setting to change.
+- **[F] No local Supabase stack.** There is no `supabase/config.toml`, so there is no free local development environment yet.
+- **[F] Supabase sessions are stored in AsyncStorage, unencrypted.** No Apple, Google or OTP sign-in code or dependencies exist yet.
+- **[F] The installed `supabase-js` (2.103) supports `linkIdentity` with native ID tokens.** That means anonymous users can be upgraded to Apple or Google accounts in place, keeping their data.
+- **[I] App Store rules that will apply:**
+  - In-app account deletion is required once accounts exist (5.1.1(v)).
+  - Sign in with Apple is required when Google sign-in is offered (4.8).
+
+### Requirement status
+
+| Requirement | Status | Where |
+|---|---|---|
+| Anonymous-first with permanent upgrade | Anonymous: done. Upgrade: Phase 3 | ADR 0003 §1 |
+| Email OTP, Apple, Google | Not started | ADR 0003 §1 |
+| Keep progress on upgrade | Designed: same user id. Conflict policy needs a decision | ADR 0003 §1–2 |
+| Permanent account for sensitive financial features | Not started; enforce with the `is_anonymous` JWT claim in RLS | ADR 0003 §3 |
+| Secure session persistence and recovery | Not started; encrypted session store | ADR 0003 §4 |
+| Comprehensive RLS | Mostly done in Phase 2. Still client-writable: `bank_accounts`, `ai_*`, `notifications`, `streaks` | Setup doc §5 |
+| Bot protection and rate limits | Not started; native CAPTCHA plus Auth rate limits | ADR 0003 §5 |
+| Supabase-native services where appropriate | Evaluated service by service | ADR 0001 |
+| Separate Bully and PlugdIN projects | Done; same organization | ADR 0002 |
+| Version-controlled migrations | Done (`supabase/migrations/`) | CLAUDE.md |
+| Project-scoped, read-only MCP | Config added; account connector still on | ADR 0002 |
+| Development and production isolation | Planned: local CLI, then staging (Alpha), then prod at launch | ADR 0002 |
+
+### Revised next steps
+
+**Phase 3: accounts and environments**
+1. Local Supabase stack (`supabase init` and `config.toml` with anonymous sign-ins, CAPTCHA off locally), plus EAS profiles and `APP_ENV`, plus the app identity (bundle id and package).
+2. Encrypted session storage (large-secure-store pattern), with migration from the current AsyncStorage session.
+3. Upgrade flows:
+   - email OTP (`updateUser` then `verifyOtp`)
+   - Apple and Google (`linkIdentity` with an ID token)
+   - sign-in on a new device
+   - the conflict path
+4. A migration that makes bank and AI tables server-owned and adds `is_anonymous` checks.
+5. The `delete-account` Edge Function and a Settings entry.
+6. Bot protection: CAPTCHA widget plus `captchaToken`, and tuned Auth rate limits.
+7. A cron job that cleans up stale anonymous users.
+
+Steps 1–5 can be built and tested locally at no cost. Steps 6–7 and every hosted step need the founder's approval (restoring staging and pushing migrations).
+
+**Phase 4: quality and shipping** (this was Phase 3 in §10)
+- A Jest baseline and CI.
+- TestFlight and an internal track build.
+- Moving AI and Plaid into Supabase Edge Functions.
+- Creating `bully-prod` at launch.
+
+### Decisions needed from the founder
+
+1. Which features count as "sensitive financial"? Recommended: bank linking and bank-synced data only.
+2. Account-conflict policy: merge local-only items into the existing account (recommended), or discard them?
+3. How many days before an inactive anonymous account is cleaned up? Suggested: 30.
+4. Where does the current `EXPO_PUBLIC_API_URL` backend run? OK to move it into Edge Functions?
+5. OK to restore Bully Alpha as staging, at about $10 a month while active, when Phase 3 needs device testing?
+6. Which SMTP provider for OTP email, and which CAPTCHA provider (hCaptcha or Turnstile)?

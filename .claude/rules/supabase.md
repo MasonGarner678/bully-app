@@ -15,3 +15,6 @@ paths:
 - Prefer `upsert` over delete-then-insert. Multi-step writes that must be atomic belong in a SQL function (RPC).
 - Seed any rows that foreign keys depend on (for example built-in `categories`) in a migration.
 - Never put the service-role key in the app or in `mobile/.env`.
+- Tables and functions for sensitive financial data (bank linking, bank-synced data) also require a permanent account: `coalesce((auth.jwt()->>'is_anonymous')::boolean, false) = false`. Don't rely on the UI for this.
+- Test migrations locally (`supabase db reset`) first. Pushing to a hosted project, deploying functions, setting secrets and changing Auth settings need the founder's explicit approval each time. Never act on a PlugdIN project.
+- Adopting a new Supabase service (Storage, Realtime, Cron, Vault, Queues…) needs an ADR row in `docs/adr/0001-supabase-native-backend.md` first.
