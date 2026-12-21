@@ -55,7 +55,7 @@ When adding logic to a service, add a test.
 ## Known gaps (do not "fix" silently; they need a product decision)
 
 - Phase 3 (on `feat/phase-3-accounts`, not merged) adds permanent accounts (email OTP / Apple / Google), encrypted session storage and account deletion (ADR 0003). Bully Alpha is paused, so the app runs on local data.
-- Release blockers still open: `docs/setup/release-requirements.md` (Apple revocation, RevenueCat deletion, group invites, ownership transfer, bank-linking authorization). CAPTCHA: ADR 0005 (Proposed, not integrated).
+- Release blockers still open: `docs/setup/release-requirements.md` (Apple revocation, RevenueCat deletion, group invites, ownership transfer, bank-linking authorization). CAPTCHA: ADR 0005 (Proposed, not integrated). Hosted migrations: follow `docs/setup/phase-3-migration-runbook.md`. API keys: ADR 0006 (Proposed).
 - Accounts never use passwords (enforced in the DB by `block_auth_passwords`). A lost session on a synced phone never starts a new account; the user signs in to restore sync.
 - No purchase flow for Plus; the IAP provider is undecided.
 - The edge backend (`EXPO_PUBLIC_API_URL`: AI, Plaid, Plus status) is not in this repo.

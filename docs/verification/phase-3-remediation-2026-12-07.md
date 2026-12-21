@@ -270,9 +270,9 @@ Four reviewers worked in isolation: security, database, mobile, and QA. Each rea
 
 | # | Decision |
 |---|---|
-| D1 | Approve this remediation for commit (breakdown in §11) |
+| D1 | Approve this remediation for commit (breakdown in §11). **Approved 2026-12-21** |
 | D2 | Before pushing to staging, check whether hosted email confirmation was ever off. If so, decide whether to delete, rather than neutralize, password accounts created during that time |
-| D3 | Rotate the Bully Alpha anon key and decide on Git history rewriting (§10) |
+| D3 | Approve ADR 0006: revoke the exposed publishable key during staging preparation, adopt the new API keys, no history rewrite |
 | D4 | ADR 0005: rate limits now, Turnstile through a WebView at launch (needs a domain and `react-native-webview`), App Attest / Play Integrity later |
 | D5 | Adding Apple/Google to an existing saved account: currently refused. Allow later with re-authentication? |
 | D6 | Lost anonymous account: is "start a new account" acceptable, or should a support-assisted recovery exist? |
@@ -288,7 +288,7 @@ Four reviewers worked in isolation: security, database, mobile, and QA. Each rea
   - The commit is on `origin/main`, and **the repository is public**.
   - It held four public `EXPO_PUBLIC_*` variables:
     - the Bully Alpha Supabase URL;
-    - an "anon" key (not a JWT, so its validity is unknown);
+    - the API key. *Corrected 2026-12-21:* it is a new-style `sb_publishable_` key, so it can be revoked on its own (ADR 0006);
     - a `pk_test_` Stripe *publishable* key (11 characters, so likely a stub);
     - a placeholder project id.
   - **No service-role key, secret key or private key.**
@@ -322,6 +322,13 @@ This applies after approval, on `feat/phase-3-accounts`, as one PR stacked on PR
 **Commits 5 and 6 depend on each other** (`session` ↔ `seedMarkers`). Squash them if each commit must typecheck on its own.
 
 ## 12. Documentation updated
+
+**Added 2026-12-21, after approval:**
+- `docs/setup/phase-3-migration-runbook.md` and `supabase/runbooks/phase3_preflight.sql`: preflight, backup and recovery, rehearsed on the local stack.
+- `docs/adr/0006-supabase-publishable-and-secret-keys.md` (Proposed): the key exposure and the move to the new API keys.
+- All suites re-run on the committed code (`458eb40`), with the same results as §6.
+
+**Original remediation:**
 
 - `docs/adr/0005-auth-bot-protection-turnstile.md` (new; Proposed). Turnstile has no native SDK; it is WebView only per Cloudflare's docs, checked 2026-12-07. Compared with hCaptcha, rate limits, and App Attest / Play Integrity.
 - `docs/adr/README.md`: index row for 0005.
