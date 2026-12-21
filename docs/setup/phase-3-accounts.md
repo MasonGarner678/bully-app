@@ -81,7 +81,7 @@ Before public launch, also do the CAPTCHA and rate-limit work. See ADR 0003 §5 
 
 ## 7. Database and functions (hosted; ask first)
 
-0. **Take a backup first** (Dashboard → Database → Backups, or `pg_dump`).
+0. **Follow `docs/setup/phase-3-migration-runbook.md`**: preflight checks, a backup that has been test-restored, and recovery steps.
    - `20261207130000` deletes some users and clears passwords.
    - `20261206140000` and `20261207130000` revoke Plus grants.
    - Neither can be undone without the backup.
