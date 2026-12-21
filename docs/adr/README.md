@@ -11,6 +11,7 @@ To change a decision, add a new ADR that supersedes the old one; don't rewrite h
 | [0002](0002-projects-environments-and-access.md) | Projects, environments and AI tool access | Accepted; spend items Proposed |
 | [0003](0003-anonymous-first-auth.md) | Anonymous-first auth with permanent upgrade | Accepted; build in Phase 3 |
 | [0004](0004-plus-entitlements-revenuecat.md) | Plus entitlements via RevenueCat and a webhook | Accepted (implemented in Phase 2) |
+| [0005](0005-auth-bot-protection-turnstile.md) | Bot protection for Auth: Cloudflare Turnstile evaluation | Proposed (not integrated, by instruction) |
 
 ## Founder constraints (apply to every ADR)
 
