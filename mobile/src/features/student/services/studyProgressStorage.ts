@@ -100,6 +100,25 @@ export async function pushLocalToRemote(): Promise<void> {
   }
 }
 
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts). Writes local only;
+ * throws if the fetch fails. Per day: sessions = max of both (sessions have no id, so a sum
+ * could double-count); lastMethodId prefers remote. The push then uploads each day's shortfall.
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  const remote = await getStudySessionsMapRemote();
+  const local = await readLocalStudySessions();
+  const merged: StudySessionsMap = { ...local };
+  for (const [dateStr, r] of Object.entries(remote)) {
+    const l = local[dateStr];
+    merged[dateStr] = {
+      sessions: Math.max(r.sessions, l?.sessions ?? 0),
+      lastMethodId: r.lastMethodId ?? l?.lastMethodId,
+    };
+  }
+  await AsyncStorage.setItem(STORAGE_KEYS.studySessions, JSON.stringify(merged));
+}
+
 export function getTodayDateStr(): string {
   return new Date().toISOString().slice(0, 10);
 }

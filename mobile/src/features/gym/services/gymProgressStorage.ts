@@ -41,3 +41,14 @@ export async function incrementCompletedWorkoutsCount(): Promise<number> {
 export async function pushLocalToRemote(): Promise<void> {
   // Intentionally no upload; see comment above.
 }
+
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts). Writes local only;
+ * throws if the fetch fails. Max, not sum: the two counters can't be de-duplicated, and once
+ * seeded the next read replaces this with the server's count of uploaded workout rows.
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  const remote = await getCompletedWorkoutCountRemote();
+  const local = await readLocalCount();
+  await AsyncStorage.setItem(KEY, String(Math.max(remote, local)));
+}

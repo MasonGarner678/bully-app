@@ -169,15 +169,12 @@ export async function loadCustomStudySetsRemote(): Promise<CustomStudySet[]> {
   }));
 }
 
-export async function saveCustomStudySetsRemote(items: CustomStudySet[]): Promise<void> {
+/** `expectedUserId`: see setFinanceStateRemote (the server refuses the call for another session). */
+export async function saveCustomStudySetsRemote(items: CustomStudySet[], expectedUserId?: string): Promise<void> {
   const supabase = getSupabaseClient();
-  const userId = await requireAuthenticatedUserId();
-  const { error: deleteError } = await supabase.from('study_content').delete().eq('user_id', userId);
-  if (deleteError) throw deleteError;
-  if (items.length === 0) return;
-  const rows = items.map((item) => ({
+  const userId = expectedUserId ?? (await requireAuthenticatedUserId());
+  const sets = items.map((item) => ({
     id: item.id,
-    user_id: userId,
     mode: item.mode,
     title: item.title,
     subject: item.subject,
@@ -191,7 +188,12 @@ export async function saveCustomStudySetsRemote(items: CustomStudySet[]): Promis
     created_at: item.createdAt,
     updated_at: item.updatedAt,
   }));
-  const { error } = await supabase.from('study_content').insert(rows);
+  // One atomic server call (migration 20261207120000): upsert these sets and remove the
+  // caller's others. Replaces delete-all-then-insert, which lost every set if the insert failed.
+  const { error } = await supabase.rpc('sync_study_content', {
+    p_expected_user: userId,
+    p_sets: sets,
+  });
   if (error) throw error;
 }
 

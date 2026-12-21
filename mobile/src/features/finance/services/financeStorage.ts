@@ -12,8 +12,9 @@ import {
   type IncomeEntry,
   type SubscriptionEntry,
   BUILTIN_FINANCE_CATEGORIES,
+  newId,
 } from '@/features/finance/types/finance';
-import { clearDirty, flushIfDirty, isRemoteReady, markDirty } from '@/services/sync/remoteReady';
+import { clearDirty, flushIfDirty, getRemoteReadyUserId, markDirty } from '@/services/sync/remoteReady';
 import { logger } from '@/shared/services/logger';
 
 const SYNC_MODULE = 'financeStorage';
@@ -114,10 +115,11 @@ async function readLocalFinanceState(): Promise<FinanceState> {
 }
 
 export async function getFinanceState(): Promise<FinanceState> {
-  if (!(await isRemoteReady())) return readLocalFinanceState();
+  const userId = await getRemoteReadyUserId();
+  if (!userId) return readLocalFinanceState();
   // Unsynced local changes: upload the full local state (even if it equals the defaults).
   const flushed = await flushIfDirty(SYNC_MODULE, async () =>
-    setFinanceStateRemote(await readLocalFinanceState())
+    setFinanceStateRemote(await readLocalFinanceState(), userId)
   );
   if (!flushed) return readLocalFinanceState();
   try {
@@ -132,9 +134,12 @@ export async function getFinanceState(): Promise<FinanceState> {
 
 export async function setFinanceState(state: FinanceState): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(state));
-  if (!(await isRemoteReady())) return;
+  // The user this write belongs to, fixed now: if the session switches before the request is
+  // sent, the server refuses it (p_expected_user / RLS) instead of applying it to the new account.
+  const userId = await getRemoteReadyUserId();
+  if (!userId) return;
   try {
-    await setFinanceStateRemote(state);
+    await setFinanceStateRemote(state, userId);
     await clearDirty(SYNC_MODULE);
   } catch (error) {
     logger.warn('financeStorage.setFinanceState', error);
@@ -177,6 +182,115 @@ export async function pushLocalToRemote(): Promise<void> {
   const state = withoutLegacyDemoEntries(parseState(raw));
   if (JSON.stringify(state) === JSON.stringify(defaultState())) return;
   await setFinanceStateRemote(state);
+}
+
+/** Union by id; on an id present on both sides the remote copy wins. */
+function unionById<T extends { id: string }>(remote: T[], local: T[]): T[] {
+  const remoteIds = new Set(remote.map((x) => x.id));
+  return [...remote, ...local.filter((x) => !remoteIds.has(x.id))];
+}
+
+/** Streaks: longest is the max of both; current/date come from the side active most recently. */
+function mergeStreakLike<T extends { current: number; longest: number }>(
+  remote: T,
+  local: T,
+  dateOf: (s: T) => string | null
+): T {
+  const r = dateOf(remote) ?? '';
+  const l = dateOf(local) ?? '';
+  const newer = l > r || (l === r && local.current > remote.current) ? local : remote;
+  return { ...newer, longest: Math.max(remote.longest, local.longest, newer.current) };
+}
+
+function mergeMiniStreaks(remote: FinanceState, local: FinanceState): FinanceState['miniStreaks'] {
+  const out = { ...(local.miniStreaks ?? {}), ...(remote.miniStreaks ?? {}) };
+  for (const kind of Object.keys(out) as (keyof typeof out)[]) {
+    const r = remote.miniStreaks?.[kind];
+    const l = local.miniStreaks?.[kind];
+    if (r && l) out[kind] = mergeStreakLike(r, l, (s) => s.lastDate);
+  }
+  return out;
+}
+
+/**
+ * Budget: the existing account's budget wins unless it is still the untouched default, in
+ * which case the local one is kept. Category caps are unioned (remote wins per category).
+ */
+function mergeBudget(remote: FinanceState, local: FinanceState): FinanceState['budget'] {
+  const remoteIsDefault = JSON.stringify(remote.budget) === JSON.stringify(defaultState().budget);
+  const base = remoteIsDefault ? local.budget : remote.budget;
+  return {
+    monthlyTotal: base.monthlyTotal,
+    categoryCaps: { ...local.budget.categoryCaps, ...remote.budget.categoryCaps },
+  };
+}
+
+function mergeFinanceStates(remote: FinanceState, local: FinanceState): FinanceState {
+  return {
+    budget: mergeBudget(remote, local),
+    expenses: unionById(remote.expenses, local.expenses),
+    income: unionById(remote.income, local.income),
+    customCategories: unionById(remote.customCategories, local.customCategories),
+    subscriptions: unionById(remote.subscriptions, local.subscriptions),
+    streak: mergeStreakLike(remote.streak, local.streak, (s) => s.lastActivityDate),
+    miniStreaks: mergeMiniStreaks(remote, local),
+  };
+}
+
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts): fold the server's
+ * finance state into local storage so the following push (a full replace via
+ * sync_finance_state) keeps every server row. Writes local only. Throws if the fetch fails.
+ */
+/**
+ * Bank-synced rows belong to the account that linked the bank. On an account switch they must
+ * not carry over to the new user; that account's own bank rows come back from the server.
+ */
+function withoutBankEntries(state: FinanceState): FinanceState {
+  return {
+    ...state,
+    expenses: state.expenses.filter((e) => e.sourceType !== 'bank'),
+  };
+}
+
+/**
+ * Transaction and category ids are global primary keys on the server. If the previous
+ * (anonymous) user already synced, its local ids already exist there as THAT user's rows, and
+ * sync_finance_state silently skips them for the new account (found by local testing: the
+ * items vanished). So items the new account doesn't have get fresh ids, and expenses follow
+ * their category's new id. Items the account already has (same id, e.g. a retried merge) keep it.
+ */
+function withFreshIdsForLocalOnly(local: FinanceState, remote: FinanceState): FinanceState {
+  const remoteCats = new Set(remote.customCategories.map((c) => c.id));
+  const catIdMap = new Map<string, string>();
+  const customCategories = local.customCategories.map((c) => {
+    if (remoteCats.has(c.id)) return c;
+    const id = newId();
+    catIdMap.set(c.id, id);
+    return { ...c, id };
+  });
+  const remoteTx = new Set([...remote.expenses, ...remote.income].map((t) => t.id));
+  const fresh = <T extends { id: string }>(t: T): T => (remoteTx.has(t.id) ? t : { ...t, id: newId() });
+  return {
+    ...local,
+    customCategories,
+    expenses: local.expenses.map((e) => {
+      const moved = fresh(e);
+      const categoryId = catIdMap.get(e.categoryId);
+      return categoryId ? { ...moved, categoryId } : moved;
+    }),
+    income: local.income.map(fresh),
+  };
+}
+
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  // Fetch first, then read+write local back to back, so a concurrent local write is not lost.
+  const remote = await getFinanceStateRemote();
+  const local = withFreshIdsForLocalOnly(
+    withoutBankEntries(withoutLegacyDemoEntries(await readLocalFinanceState())),
+    remote
+  );
+  await AsyncStorage.setItem(STORAGE_KEYS.financeState, JSON.stringify(mergeFinanceStates(remote, local)));
 }
 
 /** Advance streak if this is the first qualifying action today. */

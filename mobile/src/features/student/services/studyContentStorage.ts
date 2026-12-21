@@ -5,7 +5,7 @@ import {
   loadCustomStudySetsRemote,
   saveCustomStudySetsRemote,
 } from '@/services/data/studentService';
-import { clearDirty, flushIfDirty, isRemoteReady, markDirty } from '@/services/sync/remoteReady';
+import { clearDirty, flushIfDirty, getRemoteReadyUserId, markDirty } from '@/services/sync/remoteReady';
 import { logger } from '@/shared/services/logger';
 
 const SYNC_MODULE = 'studyContentStorage';
@@ -49,10 +49,11 @@ async function readLocalCustomStudySets(): Promise<CustomStudySet[]> {
 }
 
 export async function loadCustomStudySets(): Promise<CustomStudySet[]> {
-  if (!(await isRemoteReady())) return readLocalCustomStudySets();
+  const userId = await getRemoteReadyUserId();
+  if (!userId) return readLocalCustomStudySets();
   // Unsynced local changes: replace the server copy with local (even an empty list).
   const flushed = await flushIfDirty(SYNC_MODULE, async () =>
-    saveCustomStudySetsRemote(await readLocalCustomStudySets())
+    saveCustomStudySetsRemote(await readLocalCustomStudySets(), userId)
   );
   if (!flushed) return readLocalCustomStudySets();
   try {
@@ -67,9 +68,11 @@ export async function loadCustomStudySets(): Promise<CustomStudySet[]> {
 
 export async function saveCustomStudySets(items: CustomStudySet[]): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.studyContentCustom, JSON.stringify(items));
-  if (!(await isRemoteReady())) return;
+  // Fixed now; see financeStorage.setFinanceState.
+  const userId = await getRemoteReadyUserId();
+  if (!userId) return;
   try {
-    await saveCustomStudySetsRemote(items);
+    await saveCustomStudySetsRemote(items, userId);
     await clearDirty(SYNC_MODULE);
   } catch (error) {
     logger.warn('studyContentStorage.saveCustomStudySets', error);
@@ -83,4 +86,27 @@ export async function pushLocalToRemote(): Promise<void> {
   const local = await readLocalCustomStudySets();
   if (local.length === 0) return;
   await saveCustomStudySetsRemote(local);
+}
+
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts). Writes local only;
+ * throws if the fetch fails. Union by id; on a shared id the remote set wins, but local-only
+ * fields the server doesn't store (masteryLevel, lastStudiedAt, sessionCount) are kept.
+ * The following push replaces the server's sets with this union, so nothing remote is lost.
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  const remote = await loadCustomStudySetsRemote();
+  const local = await readLocalCustomStudySets();
+  const localById = new Map(local.map((s) => [s.id, s]));
+  const remoteIds = new Set(remote.map((s) => s.id));
+  // study_content.id is a global primary key: a set the previous (anonymous) user already synced
+  // still exists on the server as that user's row, so re-sending its id fails with 23505 and the
+  // merge could never finish. Sets the new account doesn't have get a fresh id.
+  const merged = [
+    ...remote.map((s) => ({ ...localById.get(s.id), ...s })),
+    ...local
+      .filter((s) => !remoteIds.has(s.id))
+      .map((s) => ({ ...s, id: `${Date.now()}-${Math.random().toString(36).slice(2, 11)}` })),
+  ];
+  await AsyncStorage.setItem(STORAGE_KEYS.studyContentCustom, JSON.stringify(merged));
 }

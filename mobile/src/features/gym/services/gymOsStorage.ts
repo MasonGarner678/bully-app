@@ -199,3 +199,73 @@ export async function pushLocalToRemote(): Promise<void> {
     await appendSessionLogRemote(entry);
   }
 }
+
+function maxNullable(a: number | null, b: number | null): number | null {
+  if (a == null) return b;
+  if (b == null) return a;
+  return Math.max(a, b);
+}
+
+/** Performance: best* is the per-field max; last* comes from the more recently updated record. */
+function mergePerformance(
+  remote: ExercisePerformanceRecord,
+  local: ExercisePerformanceRecord
+): ExercisePerformanceRecord {
+  const newer = local.lastUpdated > remote.lastUpdated ? local : remote;
+  return {
+    ...newer,
+    bestWeight: maxNullable(remote.bestWeight, local.bestWeight),
+    bestReps: maxNullable(remote.bestReps, local.bestReps),
+  };
+}
+
+function mergePerformanceMaps(
+  remote: Record<string, ExercisePerformanceRecord>,
+  local: Record<string, ExercisePerformanceRecord>
+): Record<string, ExercisePerformanceRecord> {
+  const out = { ...local, ...remote };
+  for (const key of Object.keys(remote)) {
+    if (local[key]) out[key] = mergePerformance(remote[key], local[key]);
+  }
+  return out;
+}
+
+/**
+ * Logs have no stable id: match by the same signature the seeder uses (as a multiset), keep
+ * every remote log plus the unmatched local ones, oldest first. Like the module itself, only
+ * the newest 120 are kept, so very old local-only logs can fall off and are not uploaded.
+ */
+function mergeSessionLogs(remote: SessionLogEntry[], local: SessionLogEntry[]): SessionLogEntry[] {
+  const unmatched = new Map<string, number>();
+  for (const r of remote) {
+    const key = sessionLogSignature(r);
+    unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+  }
+  const localOnly = local.filter((entry) => {
+    const key = sessionLogSignature(entry);
+    const count = unmatched.get(key) ?? 0;
+    if (count === 0) return true;
+    unmatched.set(key, count - 1);
+    return false;
+  });
+  return [...remote, ...localOnly].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+}
+
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts): fold the server's gym
+ * data into local storage before the push. Adjustments: union by workout id, remote wins.
+ * Writes local only. Throws if any fetch fails.
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  // Fetch everything first, then read+write local back to back.
+  const [remotePerf, remoteAdj, remoteLogs] = await Promise.all([
+    loadExercisePerformancesRemote(),
+    loadWorkoutAdjustmentsRemote(),
+    loadSessionLogsRemote(),
+  ]);
+  const perf = await readJson<Record<string, ExercisePerformanceRecord>>(KEY_PERF, {});
+  await writeJson(KEY_PERF, mergePerformanceMaps(remotePerf, perf));
+  const adjustments = await readJson<Record<string, WorkoutAdjustment>>(KEY_ADJ, {});
+  await writeJson(KEY_ADJ, { ...adjustments, ...remoteAdj });
+  await writeJson(KEY_LOG, mergeSessionLogs(remoteLogs, await readLocalSessionLogs()));
+}

@@ -15,29 +15,45 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSessionUserId } from '@/services/auth/session';
+import { ACCOUNT_SWITCH_KEY, hasSeededOtherUser, mergePendingKey, seededKey } from '@/services/sync/seedMarkers';
 import { logger } from '@/shared/services/logger';
 
-const SEEDED_PREFIX = '@bully/remoteSeededV1:';
-
-let cached: { userId: string; ready: boolean } | null = null;
-
-function seededKey(userId: string): string {
-  return `${SEEDED_PREFIX}${userId}`;
+/**
+ * The user id remote reads/writes may use right now, or null for local-only. Non-null only
+ * when there is a session, this device has seeded the server for that user, and no merge for
+ * that user is pending or unfinished (switch marker from another user, or merge-pending key).
+ * While a merge is pending the phone may hold changes the server lacks (e.g. made while signed
+ * out), so a remote-first read would overwrite them and a replace-style write would delete
+ * the account's other rows. Not cached: the markers change during sign-in and merges.
+ *
+ * Writes should keep this id and pass it to the remote call, so a write that stalls across an
+ * account switch is refused by the server instead of landing in the next account.
+ */
+export async function getRemoteReadyUserId(): Promise<string | null> {
+  const userId = await getSessionUserId();
+  if (!userId) return null;
+  const values = new Map(
+    await AsyncStorage.multiGet([seededKey(userId), mergePendingKey(userId), ACCOUNT_SWITCH_KEY])
+  );
+  if (values.get(seededKey(userId)) !== 'true') return null;
+  if (values.get(mergePendingKey(userId)) === 'true') return null;
+  const switchFrom = values.get(ACCOUNT_SWITCH_KEY);
+  if (switchFrom != null && switchFrom !== userId) return null;
+  return userId;
 }
 
-/** True when there is a session AND this device has seeded the server for that user. */
+/** True when remote reads/writes are allowed (see getRemoteReadyUserId). */
 export async function isRemoteReady(): Promise<boolean> {
-  const userId = await getSessionUserId();
-  if (!userId) return false;
-  if (cached?.userId === userId) return cached.ready;
-  const ready = (await AsyncStorage.getItem(seededKey(userId))) === 'true';
-  cached = { userId, ready };
-  return ready;
+  return (await getRemoteReadyUserId()) !== null;
+}
+
+/** See seedMarkers.ts. */
+export function hasSeededAnotherUser(userId: string): Promise<boolean> {
+  return hasSeededOtherUser(userId);
 }
 
 export async function markRemoteSeeded(userId: string): Promise<void> {
   await AsyncStorage.setItem(seededKey(userId), 'true');
-  cached = { userId, ready: true };
 }
 
 /*

@@ -164,21 +164,34 @@ export async function getFinanceStateRemote(): Promise<FinanceState> {
   };
 }
 
-export async function setFinanceStateRemote(state: FinanceState): Promise<void> {
+/**
+ * `expectedUserId`: the user this state belongs to (default: the current session's user). Every
+ * write is bound to it: the RPC's p_expected_user and the user_id of the mode-state and streak
+ * upserts, which RLS only accepts for the caller. So if the session switched to another account
+ * after the caller fixed the user, the server refuses the whole write.
+ */
+export async function setFinanceStateRemote(state: FinanceState, expectedUserId?: string): Promise<void> {
   const supabase = getSupabaseClient();
-  const userId = await requireAuthenticatedUserId();
+  const userId = expectedUserId ?? (await requireAuthenticatedUserId());
 
-  await setModeState(FINANCE_MODE, {
-    budget: state.budget,
-    miniStreaks: state.miniStreaks ?? {},
-  });
-  await upsertStreak(FINANCE_MODE, {
-    current: state.streak.current,
-    longest: state.streak.longest,
-    lastCompletedDate: state.streak.lastActivityDate,
-  });
+  await setModeState(
+    FINANCE_MODE,
+    { budget: state.budget, miniStreaks: state.miniStreaks ?? {} },
+    userId
+  );
+  await upsertStreak(
+    FINANCE_MODE,
+    {
+      current: state.streak.current,
+      longest: state.streak.longest,
+      lastCompletedDate: state.streak.lastActivityDate,
+    },
+    userId
+  );
 
-  const expenseRows: FinanceTransactionRow[] = state.expenses.map((entry) => ({
+  // Bank-synced rows are server-owned (written only by the Plaid function, permanent accounts
+  // only): never upload them, or they would come back as manual rows (ADR 0003 §3).
+  const expenseRows: FinanceTransactionRow[] = state.expenses.filter((entry) => entry.sourceType !== 'bank').map((entry) => ({
     id: entry.id,
     user_id: userId,
     direction: 'expense',
@@ -187,7 +200,7 @@ export async function setFinanceStateRemote(state: FinanceState): Promise<void> 
     description: entry.description ?? null,
     occurred_at: `${entry.date}T12:00:00.000Z`,
     expense_tag: entry.tag ?? null,
-    source: entry.sourceType === 'bank' ? 'bank' : 'manual',
+    source: 'manual',
     merchant: entry.merchant ?? null,
     external_id: null,
     created_at: entry.createdAt,
@@ -223,10 +236,12 @@ export async function setFinanceStateRemote(state: FinanceState): Promise<void> 
     created_at: entry.createdAt,
   }));
 
-  // One atomic server call (see migration 20261202120000): upserts the current rows and
-  // removes rows that no longer exist locally. Replaces the old delete-everything-then-insert,
-  // which could wipe remote data if an insert failed.
+  // One atomic server call (migration 20261207120000): upserts the current rows and removes
+  // rows that no longer exist locally. p_expected_user makes the server refuse the call if the
+  // session switched to another account after this payload was built (it would otherwise
+  // replace that account's data); ids owned by another user fail with 'sync_id_conflict'.
   const { error } = await supabase.rpc('sync_finance_state', {
+    p_expected_user: userId,
     // user_id is set server-side from auth.uid().
     p_transactions: [...expenseRows, ...incomeRows].map(({ user_id: _omit, ...row }) => row),
     p_categories: categoryRows,
