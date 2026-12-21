@@ -144,6 +144,33 @@ export async function pushLocalToRemote(): Promise<void> {
   await syncLocalToRemote(false);
 }
 
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts). Writes local only;
+ * throws if the fetch fails. Union by id (remote wins); a local-only deadline that matches a
+ * remote one by title/date/note is treated as the same item, mirroring the seeder's matching,
+ * so the following push doesn't insert a duplicate.
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  const remote = await getDeadlinesRemote();
+  const local = await readLocalDeadlines();
+  const remoteIds = new Set(remote.map((d) => d.id));
+  const unmatched = new Map<string, number>();
+  for (const r of remote) {
+    const key = deadlineSignature(r);
+    unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+  }
+  const localOnly = local.filter((d) => {
+    if (remoteIds.has(d.id)) return false;
+    const key = deadlineSignature(d);
+    const count = unmatched.get(key) ?? 0;
+    if (count === 0) return true;
+    unmatched.set(key, count - 1);
+    return false;
+  });
+  const merged = [...remote, ...localOnly].sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  await setDeadlines(merged);
+}
+
 export function getDeadlinesForDate(deadlines: Deadline[], dateStr: string): Deadline[] {
   return deadlines.filter((d) => d.dateStr === dateStr);
 }

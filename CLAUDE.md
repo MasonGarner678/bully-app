@@ -22,7 +22,11 @@ Current state and known problems: `docs/discovery-report-2026-12.md`. Read it be
 - `npm run verify`: both of the above. Run before saying work is done.
 - `npx expo start`: dev server. Requires `mobile/.env` (copy `mobile/.env.example`).
 
-There are no tests yet. When adding logic to a service, add a test once the Jest baseline exists.
+Tests need Bully's local Supabase stack (`npx supabase@2 start` from the repo root; ports 553xx, so it can run next to other local projects):
+- `npm test` in `mobile/`: Jest integration tests for sync/merge/session code.
+- `npx supabase@2 test db supabase/tests/0*.test.sql`: pgTAP RLS/security tests (pass paths explicitly).
+- `node --test --test-concurrency=1 supabase/tests/integration/`: Auth + Edge Function tests (needs `npx supabase@2 functions serve`).
+When adding logic to a service, add a test.
 
 ## Conventions
 
@@ -50,6 +54,8 @@ There are no tests yet. When adding logic to a service, add a test once the Jest
 
 ## Known gaps (do not "fix" silently; they need a product decision)
 
-- Anonymous auth only (Phase 2); permanent-account upgrade, secure session storage and account deletion are Phase 3 (ADR 0003). Bully Alpha is paused, so the app runs on local data.
+- Phase 3 (on `feat/phase-3-accounts`, not merged) adds permanent accounts (email OTP / Apple / Google), encrypted session storage and account deletion (ADR 0003). Bully Alpha is paused, so the app runs on local data.
+- Release blockers still open: `docs/setup/release-requirements.md` (Apple revocation, RevenueCat deletion, group invites, ownership transfer, bank-linking authorization). CAPTCHA: ADR 0005 (Proposed, not integrated). Hosted migrations: follow `docs/setup/phase-3-migration-runbook.md`. API keys: ADR 0006 (Proposed).
+- Accounts never use passwords (enforced in the DB by `block_auth_passwords`). A lost session on a synced phone never starts a new account; the user signs in to restore sync.
 - No purchase flow for Plus; the IAP provider is undecided.
 - The edge backend (`EXPO_PUBLIC_API_URL`: AI, Plaid, Plus status) is not in this repo.

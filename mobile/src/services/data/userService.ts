@@ -81,12 +81,14 @@ export async function getModeState(modeId: BackendModeId): Promise<UserModeState
   return data;
 }
 
+/** `asUserId`: write for this user only (RLS refuses it under another user's session). */
 export async function setModeState(
   modeId: BackendModeId,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  asUserId?: string
 ): Promise<UserModeStateRecord> {
   const supabase = getSupabaseClient();
-  const userId = await requireAuthenticatedUserId();
+  const userId = asUserId ?? (await requireAuthenticatedUserId());
   const payload = {
     user_id: userId,
     mode_id: modeId,
@@ -127,12 +129,14 @@ export async function getStreak(modeId: BackendModeId): Promise<StreakStats> {
     : { current: 0, longest: 0, lastCompletedDate: null };
 }
 
+/** `asUserId`: see setModeState. */
 export async function upsertStreak(
   modeId: BackendModeId,
-  streak: StreakStats
+  streak: StreakStats,
+  asUserId?: string
 ): Promise<StreakStats> {
   const supabase = getSupabaseClient();
-  const userId = await requireAuthenticatedUserId();
+  const userId = asUserId ?? (await requireAuthenticatedUserId());
   const payload = {
     user_id: userId,
     mode_id: modeId,

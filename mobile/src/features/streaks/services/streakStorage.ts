@@ -71,6 +71,26 @@ export async function pushLocalToRemote(): Promise<void> {
   await upsertStreak('discipline', await readLocalStreak());
 }
 
+/**
+ * Signing in to an existing account (see services/sync/initialSeed.ts). Writes local only;
+ * throws if the fetch fails. Longest = max of both; current/lastCompletedDate come from the
+ * side that completed most recently (remote on a tie unless local's current is higher).
+ */
+export async function mergeRemoteIntoLocal(): Promise<void> {
+  const remote = await getRemoteStreak('discipline');
+  const local = await readLocalStreak();
+  const r = remote.lastCompletedDate ?? '';
+  const l = local.lastCompletedDate ?? '';
+  const newer = l > r || (l === r && local.current > remote.current) ? local : remote;
+  const merged: StreakStats = {
+    current: newer.current,
+    longest: Math.max(remote.longest, local.longest, newer.current),
+    lastCompletedDate: newer.lastCompletedDate,
+    groupId: remote.groupId ?? local.groupId,
+  };
+  await AsyncStorage.setItem(STORAGE_KEYS.streak, JSON.stringify(merged));
+}
+
 /** Call when today's completion is known. Updates streak and persists. Only runs once per calendar day. */
 export async function updateStreakFromCompletion(
   todayDateStr: string,
