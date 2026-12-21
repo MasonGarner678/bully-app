@@ -28,3 +28,17 @@ web-build/
 
 # Claude Code (personal settings)
 .claude/settings.local.json
+
+# Supabase Auth email templates are source files (referenced by supabase/config.toml).
+!supabase/templates/*.html
+
+# Signing keys and native credentials (never commit; the repo is public)
+*.p8
+*.p12
+*.mobileprovision
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+credentials.json
+supabase/signing_keys.json
