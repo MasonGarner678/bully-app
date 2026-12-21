@@ -36,6 +36,8 @@ import {
   ProgressBar,
   StreakRing,
 } from '@/components/primitives';
+import { useAccountInfo } from '@/features/account/hooks/useAccountInfo';
+import { accountEntryLabel } from '@/features/account/services/accountLabels';
 import { useAchievementsList } from '@/features/achievements/hooks/useAchievementsList';
 import { useStoredPreferences } from '@/features/auth/hooks/useStoredPreferences';
 import { useProfileAggregate } from '@/features/profile/hooks/useProfileAggregate';
@@ -188,6 +190,7 @@ export default function ProfileScreen() {
   } = useStoredPreferences();
   const { data: stats, loading: statsLoading } = useProfileAggregate();
   const { unlockedCount, totalCount, items: achItems } = useAchievementsList();
+  const { account } = useAccountInfo();
 
   const [displayName, setDisplayNameState] = useState('');
   const [username, setUsernameState] = useState('');
@@ -1245,13 +1248,10 @@ export default function ProfileScreen() {
         </Text>
         <AppCard variant="elevated" padding={0}>
           <AccountRow
-            icon="person-outline"
-            label="Sign in (coming soon)"
+            icon={account && !account.isAnonymous ? 'verified-user' : 'person-outline'}
+            label={accountEntryLabel(account)}
             onPress={() =>
-              Alert.alert(
-                'Sign in',
-                'Accounts and cloud sync are coming later. Everything stays on-device for now.'
-              )
+              router.push((account?.needsSignIn ? '/account?mode=signin' : '/account') as never)
             }
           />
           <RowDivider />
@@ -1474,6 +1474,8 @@ function AccountRow({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.accountRow,
         pressed && { backgroundColor: theme.colors.surfaceElevated },

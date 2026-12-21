@@ -1,4 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fencedFetch } from '@/services/supabase/requestFence';
+import { secureSessionStorage } from '@/services/supabase/secureSessionStorage';
 import Constants from 'expo-constants';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -36,11 +37,14 @@ export function getSupabaseClient(): SupabaseClient {
   const { url, anonKey } = assertSupabaseEnv();
   supabaseClient = createClient(url, anonKey, {
     auth: {
-      storage: AsyncStorage,
+      // Encrypted at rest; migrates the older plain AsyncStorage session on first read.
+      storage: secureSessionStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
     },
+    // Lets an account switch block and drain data requests (see requestFence.ts).
+    global: { fetch: fencedFetch },
   });
   return supabaseClient;
 }
